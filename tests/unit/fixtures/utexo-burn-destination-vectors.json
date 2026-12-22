@@ -1,0 +1,41 @@
+{
+  "source": "UTEXO-Protocol/enclave-signer docs/burn-destination-vectors.json (Apache-2.0)",
+  "typehashV1": "0xa1cba9d766975eb04c6a31c3b68dbb2381444a222c9972b6bf3ab26fcb829b00",
+  "vectors": [
+    {
+      "name": "evm-direct-home",
+      "destinationChainId": 42161,
+      "dstEid": 0,
+      "recipient": "0x1111111111111111111111111111111111111111",
+      "hash": "0x65101fb7d644f69b71360617954850e0c357789253eb373dde3f0d9077f2fbc7"
+    },
+    {
+      "name": "evm-layerzero",
+      "destinationChainId": 1,
+      "dstEid": 30101,
+      "recipient": "0x2222222222222222222222222222222222222222",
+      "hash": "0x9274beba7130d3f8a4ef95c5c4c555616718050c688f8478e23f8131762a9537"
+    },
+    {
+      "name": "layerzero-21-byte-recipient",
+      "destinationChainId": 728126428,
+      "dstEid": 30420,
+      "recipient": "0x413333333333333333333333333333333333333333",
+      "hash": "0x60c369ce30870783c2a8cee9e6018e78650ad4787c2e898c05c35cb85179eac0"
+    },
+    {
+      "name": "layerzero-32-byte-recipient",
+      "destinationChainId": 900,
+      "dstEid": 30168,
+      "recipient": "0x4444444444444444444444444444444444444444444444444444444444444444",
+      "hash": "0x2b1a42866c76ddeacfe2ac74be0224663f79e1adbf01f1674bd3fbdaec6916e5"
+    },
+    {
+      "name": "one-byte-recipient",
+      "destinationChainId": 1,
+      "dstEid": 1,
+      "recipient": "0x55",
+      "hash": "0xa8fa87badebb5e3ff856475f866c91cabe34a6f7352ff5b53ad76a544d68185f"
+    }
+  ]
+}

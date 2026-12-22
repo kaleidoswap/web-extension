@@ -1,0 +1,110 @@
+/* Confirmation popup chrome sizing — previously an inline <style> in confirmation-popup.html.
+   Moved here to comply with CSP style-src 'self' (no 'unsafe-inline'). */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background);
+}
+#root {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.confirmation-shell {
+  position: fixed;
+  inset: 0;
+  width: 100dvw;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: clamp(12px, 2.5vw, 32px);
+  background:
+    radial-gradient(circle at 18% 22%, var(--purpose-glow-a), transparent 28%),
+    radial-gradient(circle at 82% 70%, var(--purpose-glow-b), transparent 34%), var(--background);
+}
+
+.confirmation-shell::before {
+  content: "";
+  position: absolute;
+  inset: auto -8% -18% -8%;
+  height: 44%;
+  background: linear-gradient(to top, var(--purpose-haze), transparent);
+  pointer-events: none;
+}
+
+.confirmation-shell--payment,
+.confirmation-shell--zap {
+  --purpose-glow-a: color-mix(in oklab, var(--primary) 22%, transparent);
+  --purpose-glow-b: color-mix(in oklab, var(--chart-1) 14%, transparent);
+  --purpose-haze: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+
+.confirmation-shell--auth {
+  --purpose-glow-a: color-mix(in oklab, var(--chart-2) 22%, transparent);
+  --purpose-glow-b: color-mix(in oklab, var(--chart-3) 12%, transparent);
+  --purpose-haze: color-mix(in oklab, var(--chart-2) 16%, transparent);
+}
+
+.confirmation-shell--social {
+  --purpose-glow-a: color-mix(in oklab, var(--secondary) 24%, transparent);
+  --purpose-glow-b: color-mix(in oklab, var(--accent) 16%, transparent);
+  --purpose-haze: color-mix(in oklab, var(--secondary) 18%, transparent);
+}
+
+.confirmation-shell--messages {
+  --purpose-glow-a: color-mix(in oklab, var(--chart-4) 20%, transparent);
+  --purpose-glow-b: color-mix(in oklab, var(--accent) 14%, transparent);
+  --purpose-haze: color-mix(in oklab, var(--chart-4) 16%, transparent);
+}
+
+.confirmation-shell--blocked,
+.confirmation-shell--danger {
+  --purpose-glow-a: color-mix(in oklab, var(--destructive) 22%, transparent);
+  --purpose-glow-b: color-mix(in oklab, var(--chart-5) 12%, transparent);
+  --purpose-haze: color-mix(in oklab, var(--destructive) 18%, transparent);
+}
+
+.confirmation-shell--unknown {
+  --purpose-glow-a: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --purpose-glow-b: color-mix(in oklab, var(--primary) 8%, transparent);
+  --purpose-haze: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.confirmation-panel {
+  position: relative;
+  z-index: 1;
+  width: min(100%, clamp(380px, 34vw, 460px));
+  height: min(100%, clamp(560px, 72vh, 680px));
+  max-height: calc(100vh - clamp(24px, 5vw, 64px));
+  min-height: min(560px, calc(100vh - 24px));
+  overflow: hidden;
+  border-radius: 0;
+  box-shadow: 0 24px 80px color-mix(in oklab, black 36%, transparent);
+}
+
+@media (max-width: 520px), (max-height: 620px) {
+  .confirmation-shell {
+    padding: 0;
+  }
+
+  .confirmation-panel {
+    width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    min-height: 100vh;
+  }
+}

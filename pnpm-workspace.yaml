@@ -1,0 +1,39 @@
+packages:
+  - .
+
+onlyBuiltDependencies:
+  - esbuild
+  - protobufjs
+
+overrides:
+  # This browser extension uses kaleido-ui's web entry, never its native UI kit.
+  'kaleido-ui>@tetherto/wdk-uikit-react-native': '-'
+  # Native SDK peers are unused by the browser builds; exclude Metro and its toolchain.
+  react-native: '-'
+  '@arkade-os/sdk': 0.5.21
+  # @arkade-os/swap pins nostr-tools exactly; share the extension's copy.
+  '@arkade-os/swap>nostr-tools': 2.25.2
+  '@babel/core': 7.29.6
+  '@kaleidoswap/wdk-wallet-rln': 1.0.0-beta.6
+  '@types/react': ^19.0.0
+  '@types/react-dom': ^19.0.0
+  '@grpc/grpc-js@>=1.14.0 <1.14.5': 1.14.5
+  brace-expansion@>=4.0.0 <5.0.12: 5.0.12
+  shell-quote@>=1.8.4 <1.11.0: 1.12.0
+  source-map-js@>=1.0.0 <1.2.2: 1.2.2
+  ws@>=8.0.0 <8.23.0: 8.23.1
+  baseline-browser-mapping: 2.11.0
+  bip39@3: 3.1.2
+  browserslist: 4.28.7
+  esbuild@>=0.27.3 <0.28.1: '>=0.28.1'
+  nanoid@3: 3.3.18
+  ua-parser-js: 1.0.41
+  valibot: 1.4.2
+
+patchedDependencies:
+  kaleido-sdk@0.1.23: patches/kaleido-sdk@0.1.23.patch
+
+peerDependencyRules:
+  allowAny:
+    - '@buildonspark/spark-sdk'
+    - tailwindcss

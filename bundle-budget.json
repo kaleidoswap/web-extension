@@ -1,0 +1,95 @@
+{
+  "description": "CI checks the size of each bundle and the total size of the shipped files. Document the reason for any change to a limit.",
+  "entries": [
+    {
+      "name": "background service worker",
+      "path": "background-protocol.js",
+      "limit": "5.6 MB",
+      "note": "The service worker bundles its adapters statically for Manifest V3."
+    },
+    {
+      "name": "popup bundle",
+      "path": "popup.js",
+      "limit": "482 KB",
+      "note": "Keep optional screens and heavy dependencies in separate chunks."
+    },
+    {
+      "name": "confirmation popup bundle",
+      "path": "confirmation-popup-react.js",
+      "limit": "636 KB",
+      "note": "The approval window loads its own UI bundle."
+    },
+    {
+      "name": "injected page-script",
+      "path": "injected.js",
+      "limit": "21.5 KB",
+      "note": "Keep the script injected into web pages small."
+    },
+    {
+      "name": "content script",
+      "path": "content.js",
+      "limit": "20 KB",
+      "note": "The content script runs on every matching page."
+    },
+    {
+      "name": "Spark bindings WASM",
+      "path": "spark-bindings-bg.wasm",
+      "limit": "3.5 MB",
+      "note": "Measure the Spark bindings separately from JavaScript."
+    },
+    {
+      "name": "Spark primitives WASM",
+      "path": "spark-primitives-bg.wasm",
+      "limit": "2 MB",
+      "note": "Limit the standalone Spark primitives module when present."
+    },
+    {
+      "name": "RGB-L1 bindings WASM",
+      "path": "rgb_lib_wasm_bindings_bg.wasm",
+      "limit": "22 MB",
+      "note": "Track the RGB wallet bindings independently of the loader."
+    },
+    {
+      "name": "Liquid LWK bindings WASM",
+      "path": "lwk_wasm_bg.wasm",
+      "limit": "10.5 MB",
+      "note": "Track the Liquid wallet bindings independently of the loader."
+    },
+    {
+      "name": "Bark bindings WASM",
+      "path": "bark_ffi_wasm_bg.wasm",
+      "limit": "9 MB",
+      "note": "Track the Bark wallet bindings independently of the loader."
+    },
+    {
+      "name": "Swap SDK WASM",
+      "path": "kaleido_swap_sdk_bg.wasm",
+      "limit": "6.5 MB",
+      "note": "Track the swap SDK binary independently of the loader."
+    },
+    {
+      "name": "Material Symbols icon font",
+      "path": "material-symbols-outlined-subset.woff2",
+      "limit": "270 KB",
+      "note": "Ship only the glyphs listed in src/assets/icons-used.txt."
+    }
+  ],
+  "totals": [
+    {
+      "name": "popup React vendor",
+      "limit": "270 KB",
+      "note": "Count React and React DOM together across vendor chunks.",
+      "include": "chunks/vendor-react-*.js",
+      "exclude": []
+    },
+    {
+      "name": "All shipped files (no source maps)",
+      "include": "**/*",
+      "exclude": [
+        "**/*.map"
+      ],
+      "limit": "61 MB",
+      "note": "Measure the uncompressed distribution excluding source maps."
+    }
+  ]
+}

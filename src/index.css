@@ -1,0 +1,828 @@
+/* ─── All @imports must come first ─────────────────────────────────────── */
+@import "kaleido-ui/css";
+@import "tailwindcss";
+
+/* ─── Material Symbols Outlined (subset) ────────────────────────────────────
+ *
+ * We host our own subset of the Material Symbols Outlined variable font —
+ * only the 60-or-so glyphs the extension actually uses, with the FILL,
+ * wght, GRAD, opsz axes pinned to the values referenced below. Generated
+ * by `scripts/subset-material-symbols.mjs` from `src/assets/icons-used.txt`.
+ *
+ * Importing the upstream `material-symbols/outlined.css` instead would ship
+ * the full ~3.8 MB woff2.
+ *
+ * Stay in sync: when a component starts using a new icon name, add it to
+ * `src/assets/icons-used.txt` and rerun `pnpm build:icons`.
+ */
+@font-face {
+  font-family: "Material Symbols Outlined";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./assets/material-symbols-outlined-subset.woff2") format("woff2");
+}
+
+/* Scan kaleido-ui dist for Tailwind class detection */
+@source "../node_modules/kaleido-ui/dist";
+
+/* ─── Satoshi — primary sans-serif (self-hosted woff2) ──────────────────── */
+@font-face {
+  font-family: "Satoshi";
+  src: url("./fonts/satoshi/Satoshi-Variable.woff2") format("woff2");
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("./fonts/satoshi/Satoshi-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("./fonts/satoshi/Satoshi-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("./fonts/satoshi/Satoshi-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ─── Mono font — use the platform's default monospace ──────────────────────
+ * kaleido-ui's `--font-mono` token defaults to 'Geist Mono', which we do not
+ * self-host. Override it to the generic `monospace` keyword — the same system
+ * monospace the extension already rendered as the fallback — so we ship no
+ * extra font file. Applies to every `font-mono` / `.typo-mono` element
+ * (amounts, addresses, hashes) via `var(--font-mono)`. */
+:root {
+  --font-mono: monospace;
+}
+@plugin "tailwindcss-animate";
+
+/* Class-based dark mode */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ─── Material Symbols ──────────────────────────────────────────────────────
+ * Rule body mirrors what the upstream `material-symbols/outlined.css` ships
+ * (we used to @import it; now we host the subset font directly above). The
+ * `font-feature-settings: "liga"` line is the critical one — without it,
+ * the text content of `<span class="material-symbols-outlined">home</span>`
+ * renders as the literal letters instead of the home icon.
+ *
+ * FILL is pinned to 0 — the `.filled` variant is not used anywhere in the
+ * extension, so the subset woff2 omits FILL axis variation data entirely.
+ */
+.material-symbols-outlined {
+  font-family: "Material Symbols Outlined";
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "liga";
+  font-variation-settings:
+    "FILL" 0,
+    "wght" 400,
+    "GRAD" 0,
+    "opsz" 24;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+    /* Fallback for scrollers not yet on ScrollArea: a thin bar in the
+       ScrollArea thumb colour instead of the browser's default. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-scrollbar-thumb) transparent;
+  }
+
+  html {
+    @apply antialiased;
+    font-family:
+      "Satoshi",
+      system-ui,
+      -apple-system,
+      sans-serif;
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* Popup dimensions vary between browsers and can be as tall as a side panel.
+     Keep its rem baseline fixed; responsive root scaling belongs only to the
+     explicitly marked side-panel surface. */
+  html.ks-popup-view {
+    font-size: 16px;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    /* Side panel: fill available width; popup fallback: 400px via media query */
+    width: 100%;
+    min-width: 320px;
+    max-width: 100%;
+    min-height: 600px;
+    overflow-x: hidden;
+  }
+
+  /*
+   * The MV3 side panel gives the app a taller and often wider viewport than
+   * the legacy popup. Most component sizing is rem-based, so stepping the root
+   * size up slightly keeps controls, cards, and spacing proportional without
+   * rewriting each screen. The caps keep the fallback popup at the original
+   * 400px feel and avoid an oversized tablet layout.
+   */
+  @media (min-width: 380px) and (min-height: 760px) {
+    html.ks-side-panel {
+      font-size: 17px;
+    }
+  }
+
+  @media (min-width: 420px) and (min-height: 860px) {
+    html.ks-side-panel {
+      font-size: 18px;
+    }
+  }
+
+  /*
+   * Larger side-panel steps: because sizing is rem-based, bumping the root
+   * font scales everything (nav, buttons, fonts) proportionally, so icons
+   * and controls stay comfortably tappable in tall/wide panels.
+   */
+  @media (min-width: 480px) and (min-height: 900px) {
+    html.ks-side-panel {
+      font-size: 19px;
+    }
+  }
+
+  @media (min-width: 560px) and (min-height: 1000px) {
+    html.ks-side-panel {
+      font-size: 20px;
+    }
+  }
+
+  /* Popup mode: constrain to 400px when viewport is exactly popup-sized */
+  @media (max-width: 420px) and (max-height: 700px) {
+    body {
+      width: min(400px, 100vw);
+      margin: 0 auto;
+    }
+  }
+
+  /*
+   * Expanded full-tab view (opened via the Dashboard expand button). A browser
+   * tab is far wider/taller than the side panel, so the responsive font bumps
+   * above would balloon the mobile-first layout. Pin the root size and center
+   * the wallet as a fixed-width column against the same-color backdrop, with a
+   * hairline border + shadow so it reads as an intentional app window. The
+   * backdrop deliberately matches --background so the full-width `fixed`
+   * gradients/overlays inside screens blend seamlessly, and the floating
+   * BottomNav (centered via left-1/2) stays aligned with the column.
+   */
+  html.ks-tab-view {
+    font-size: 17px;
+    background-color: var(--background);
+  }
+  html.ks-tab-view body {
+    width: 460px;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0 auto;
+    min-height: 100vh;
+    border-inline: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+    box-shadow: 0 0 80px -20px rgb(0 0 0 / 0.6);
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 20%, transparent);
+    color: var(--foreground);
+  }
+
+  /* Password fields have their own show/hide button; hide Edge's native
+     reveal (and clear) control so only one eye icon appears. */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
+}
+
+/* Apply the extension font outside Tailwind's cascade layers so Radix portal
+ * content inherits Satoshi instead of the browser's platform font. Native form
+ * controls inherit from their owning component and remain free to opt into
+ * explicit utility fonts such as `font-mono`. */
+body {
+  font-family:
+    "Satoshi",
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+@layer components {
+  /*
+   * kaleido-ui's QrCode only accepts a numeric size. Keep its square SVG and
+   * quiet zone intact while giving locally scoped receive codes a responsive target.
+   */
+  [data-responsive-qr-scope] div:has(> svg[width="100%"][height="100%"][style*="display: block"]) {
+    width: min(var(--responsive-qr-target), calc(100vw - 3rem), 100%) !important;
+    height: auto !important;
+    aspect-ratio: 1;
+    flex: none;
+  }
+
+  /*
+   * Semantic typography presets.
+   * Usage:  <p class="typo-body">…</p>
+   *         <h2 class="typo-title">…</h2>
+   */
+  .typo-display {
+    font-size: var(--text-display);
+    line-height: var(--text-display--line-height);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .typo-headline {
+    font-size: var(--text-headline);
+    line-height: var(--text-headline--line-height);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .typo-title {
+    font-size: var(--text-title);
+    line-height: var(--text-title--line-height);
+    font-weight: 600;
+  }
+  .typo-subhead {
+    font-size: var(--text-subhead);
+    line-height: var(--text-subhead--line-height);
+    font-weight: 500;
+  }
+  .typo-body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-weight: 400;
+  }
+  .typo-caption {
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+    font-weight: 400;
+    color: color-mix(in oklab, var(--foreground) 60%, transparent);
+  }
+  .typo-tiny {
+    font-size: var(--text-tiny);
+    line-height: var(--text-tiny--line-height);
+    font-weight: 500;
+    color: color-mix(in oklab, var(--foreground) 50%, transparent);
+  }
+  .typo-xxs {
+    font-size: var(--text-xxs);
+    line-height: var(--text-xxs--line-height);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: color-mix(in oklab, var(--foreground) 35%, transparent);
+  }
+
+  /* Mono variant — for amounts, addresses, hashes */
+  .typo-mono {
+    font-family: var(--font-mono);
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+    font-variant-numeric: tabular-nums;
+  }
+  .typo-mono-lg {
+    font-family: var(--font-mono);
+    font-size: var(--text-headline);
+    line-height: var(--text-headline--line-height);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.025em;
+  }
+
+  /*
+   * Dashboard header network-status indicators — see
+   * components/dashboard/NetworkStatusHeader.tsx. Raw :hover/:focus-within
+   * instead of Tailwind's `hover:` variant: that variant is gated behind
+   * @media (hover: hover), which is false on touch-first devices (and in
+   * headless test automation), so the highlight would never appear there.
+   * Keyboard focus highlights the same way, and reduced motion drops it.
+   *
+   * The margin transition and z-index lift that used to live here belonged to
+   * the overlap stack, which the smaller chips removed the need for.
+   */
+  .dashboard-status-item:hover > button,
+  .dashboard-status-item:focus-within > button {
+    transform: scale(1.1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dashboard-status-item:hover > button,
+    .dashboard-status-item:focus-within > button {
+      transform: none;
+    }
+  }
+
+  /* ─── Spinner ─────────────────────────────────────────────────────────────
+   * One-element indeterminate ring. The conic gradient sweeps from a faint
+   * track to full `currentColor`, so the head reads as a comet and the tail
+   * doubles as the rest ring — no second element, no `border-t` quarter arc.
+   * The radial mask punches out the middle; `--ks-spinner-ring` is the stroke.
+   * Rotation comes from Tailwind's `animate-spin` on the same element.
+   */
+  .ks-spinner {
+    --ks-spinner-ring: 2px;
+    aspect-ratio: 1;
+    flex: none;
+    border-radius: 9999px;
+    background: conic-gradient(
+      from 0deg,
+      color-mix(in oklab, currentColor 10%, transparent) 0deg,
+      color-mix(in oklab, currentColor 40%, transparent) 190deg,
+      currentColor 348deg,
+      currentColor 360deg
+    );
+    -webkit-mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - var(--ks-spinner-ring)),
+      #000 calc(100% - var(--ks-spinner-ring) + 0.5px)
+    );
+    mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - var(--ks-spinner-ring)),
+      #000 calc(100% - var(--ks-spinner-ring) + 0.5px)
+    );
+    will-change: transform;
+  }
+
+  /* ─── Skeleton shimmer ─────────────────────────────────────────────────────
+   * A highlight sweeping left-to-right instead of the whole block breathing
+   * with `animate-pulse`. A translate is compositor-only, and because the base
+   * tone stays put, a grid of placeholders no longer flashes in unison.
+   * `--ks-skeleton-delay` staggers list rows into a wave.
+   */
+  .ks-skeleton {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  .ks-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(255 255 255 / 0.07) 45%,
+      rgb(255 255 255 / 0.09) 55%,
+      transparent 100%
+    );
+    animation: ks-skeleton-sweep 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    animation-delay: var(--ks-skeleton-delay, 0ms);
+    will-change: transform;
+  }
+
+  @keyframes ks-skeleton-sweep {
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  /* ─── Loading reveal ───────────────────────────────────────────────────────
+   * Async surfaces that resolve quickly should never flash a spinner. The
+   * loader starts fully transparent and only fades in once the wait has lasted
+   * long enough to be worth acknowledging (`both` holds the from-state during
+   * the delay). `.ks-loading-reveal-now` opts out where the wait is known long.
+   */
+  .ks-loading-reveal {
+    animation: ks-loading-reveal 260ms ease-out both;
+    animation-delay: 160ms;
+  }
+
+  .ks-loading-reveal-now {
+    animation-delay: 0ms;
+  }
+
+  @keyframes ks-loading-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Lock screen logo glow — very subtle breathing pulse. */
+  .logo-glow-pulse {
+    animation: logo-glow-pulse 6s ease-in-out infinite alternate;
+    will-change: transform, opacity;
+  }
+
+  @keyframes logo-glow-pulse {
+    from {
+      transform: scale(1);
+      opacity: 0.85;
+    }
+    to {
+      transform: scale(1.06);
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .logo-glow-pulse {
+      animation: none;
+    }
+  }
+}
+
+@layer utilities {
+  /* Swap progress: the brand gradient as a fill, a sweep along the leg in
+     flight, and a slow breathe for the step that is live. */
+  .bg-brand-gradient {
+    background-image: var(--brand-gradient);
+  }
+  .swap-rail-sweep {
+    animation: swap-rail-sweep 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  .swap-breathe {
+    animation: swap-breathe 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  .swap-pop {
+    animation: swap-pop 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .swap-rail-sweep,
+    .swap-breathe,
+    .swap-pop {
+      animation: none;
+    }
+  }
+  /* Safe area */
+  .pb-safe {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* ─── Unit badge → inline text ──────────────────────────────────────────── */
+/*
+ * The BalanceBreakdown component (kaleido-ui) renders the BTC unit (sats/BTC/
+ * mBTC/₿) in a pill badge immediately after the big amount span (.text-display).
+ * We flatten it to plain muted text so the unit reads as a continuation of the
+ * number rather than a separate chip.
+ *
+ * Unlayered CSS beats all Tailwind utility-layer overrides (CSS Cascade L5),
+ * so no !important needed.
+ */
+.text-display + span {
+  background: transparent;
+  border-color: transparent;
+  padding: 0 0 0 0.2rem;
+  border-radius: 0;
+  color: color-mix(in oklab, var(--foreground) 38%, transparent);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+/* Keep every dashboard total-balance unit aligned beside its amount. */
+.dashboard-total-balance button[title^="Tap to switch unit"] > div {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* Tighten only the three Dashboard actions without changing their layout. */
+.dashboard-total-balance [data-testid^="dashboard-action-"] {
+  height: 2.25rem;
+}
+
+/* Keep ready and pending Dashboard asset cards on one shared height. */
+.wallet-asset-list-polished > .rounded-card {
+  height: 5.25rem;
+  min-height: 5.25rem;
+}
+
+/* Preserve the amount row while the asset-detail spinner replaces its text. */
+.asset-balance-loading p.text-lg {
+  visibility: hidden;
+}
+
+/* Keep every dashboard total-balance unit aligned beside its amount. */
+.dashboard-total-balance button[title^="Tap to switch unit"] > div {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* Keep ready and pending Dashboard asset cards on one shared height. */
+.wallet-asset-list-polished > .rounded-card {
+  height: 5.25rem;
+  min-height: 5.25rem;
+}
+
+/*
+ * The shared card emits amount, ticker metadata, and status as consecutive
+ * children of its right column. Make that column a compact metadata grid so
+ * the optional state leads the ticker (`Pending · TST`) on the existing
+ * second line instead of becoming a separate bottom badge.
+ *
+ * Scoped to rows that actually carry a status: the grid's 3 `max-content`
+ * tracks get sized off the *price* row's own "span every column" item too
+ * (it's the widest thing on the card), and a track nothing else uses still
+ * picks up part of that width — plain/yield-only rows have no status to
+ * combine onto one line, so they're left on the card's native flex layout,
+ * which packs the leaf badge and ticker tightly with no phantom column.
+ */
+.wallet-asset-list-polished
+  > .rounded-card
+  > .relative.z-10
+  > div:last-child:has(> .mt-2.inline-flex) {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  align-items: center;
+  justify-content: end;
+  column-gap: 0.25rem;
+  row-gap: 0.125rem;
+}
+
+.wallet-asset-list-polished > .rounded-card > .relative.z-10 > div:last-child > p:first-child {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+.wallet-asset-list-polished
+  > .rounded-card
+  > .relative.z-10
+  > div:last-child:has(> .mt-2.inline-flex)
+  > div:nth-child(2) {
+  display: contents;
+}
+
+.wallet-asset-list-polished
+  > .rounded-card
+  > .relative.z-10
+  > div:last-child
+  > div:nth-child(2)
+  > p:first-child {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: end;
+}
+
+.wallet-asset-list-polished
+  > .rounded-card
+  > .relative.z-10
+  > div:last-child:has(> .mt-2.inline-flex)
+  > div:nth-child(2)
+  > p:first-child {
+  grid-column: 2 / -1;
+  justify-self: end;
+}
+
+/* The status chip, the dot and the ticker sit on the card's own metadata row
+ * (kaleido-ui lays them out right-aligned under the amount, `Pending · TST`).
+ * A grid here sized its tracks off the amount, which spans every column, so a
+ * long amount left the chip adrift from the ticker. */
+.wallet-asset-list-polished .mt-2.inline-flex {
+  position: static;
+  grid-column: 1;
+  grid-row: 2;
+  margin-top: 0;
+  gap: 0.125rem;
+  border-radius: 0;
+  background-color: transparent;
+  padding: 0;
+  font-size: var(--text-xxs);
+  line-height: 1;
+}
+
+.wallet-asset-list-polished .mt-2.inline-flex::after {
+  content: "·";
+  margin-left: 0.125rem;
+  color: var(--muted-foreground);
+}
+
+.wallet-asset-list-polished .mt-2.inline-flex .material-symbols-outlined {
+  @apply bg-warning text-background;
+  display: inline-flex;
+  width: 1rem;
+  height: 1rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  font-size: var(--text-caption);
+}
+
+/* The NWC invoice amount is a native input rather than a kaleido-ui Input.
+ * Keep its keyboard focus treatment explicit so `outline-none` cannot leave
+ * the only editable control on this surface without a visible indicator. */
+.lightning-nwc-amount-input:focus {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/*
+ * Raster token artwork can include a baked-in one- or two-pixel matte around
+ * its circular disc (USDB is one example). Bleed the image past the existing
+ * round clip so that matte cannot appear as a seam between the artwork and
+ * the card icon boundary.
+ */
+.wallet-asset-list-polished img[alt$=" icon"] {
+  display: block;
+  transform: scale(1.1);
+  transform-origin: center;
+}
+
+/* ─── Keyframes ─────────────────────────────────────────────────────────── */
+@keyframes accordion-down {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+  }
+}
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes slide-in-from-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes stagger-up {
+  0% {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes bounce-slight {
+  0%,
+  100% {
+    transform: translateY(-5%);
+  }
+  50% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes swap-rail-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+@keyframes swap-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes swap-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+/* ─── Reduced motion ───────────────────────────────────────────────────────
+ * Deliberately unlayered: Tailwind's `animate-spin` / `animate-pulse` live in
+ * the utilities layer, which outranks anything in `@layer components`, so the
+ * opt-outs below have to sit outside the cascade layers to win (CSS Cascade
+ * L5). Loading indicators still have to *indicate* — rather than freezing them
+ * outright, each falls back to a slow opacity breath: it still reads as "still
+ * working" without anything travelling across the screen.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .ks-spinner {
+    background: none;
+    border: var(--ks-spinner-ring) solid color-mix(in oklab, currentColor 45%, transparent);
+    -webkit-mask: none;
+    mask: none;
+    animation: ks-breathe 1.8s ease-in-out infinite;
+  }
+
+  .ks-skeleton::after {
+    animation: ks-breathe 2s ease-in-out infinite;
+    transform: none;
+    background: rgb(255 255 255 / 0.05);
+  }
+
+  /* Refresh affordances keep their `animate-spin` glyph under normal motion —
+   * a rotating refresh icon *is* the metaphor — but breathe here instead. */
+  .ks-refresh-spin {
+    animation: ks-breathe 1.8s ease-in-out infinite;
+  }
+
+  .ks-loading-reveal {
+    animation-name: ks-fade-only;
+  }
+
+  @keyframes ks-breathe {
+    0%,
+    100% {
+      opacity: 0.4;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes ks-fade-only {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/* Keep the shared navigation tiles compact on the settings index. */
+.settings-tile-list > button {
+  @apply min-h-11 rounded-xl px-3 py-2;
+}
+
+.settings-tile-list > button .size-10 {
+  @apply size-8 rounded-lg;
+}
+
+.settings-tile-list > button .text-body {
+  @apply text-sm font-semibold tracking-normal;
+}
+
+.settings-tile-list > button .text-caption {
+  @apply text-xs leading-tight;
+}
+
+/* kaleido-ui's SettingsTile lets its description wrap and takes no className.
+   For rows whose description is user data with no break points (a Lightning
+   Address), keep it on one line and ellipsize at the popup width. */
+.settings-tile-list--truncate > button .flex-col > span + span {
+  @apply truncate;
+}
+
+/*
+ * The RGB protocol mark is transparent artwork. kaleido-ui paints a tinted disc
+ * behind any logoUri it is handed, which reads as a coloured plate around the
+ * hexagon, so drop the plate wherever this mark is the icon.
+ */
+:where(div, span):has(> img[src$="/icons/rgb/rgb-protocol.webp"]) {
+  background: none;
+  box-shadow: none;
+}

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/kaleidoswap/web-extension/security/advisories/new
+    about: Do not report security issues publicly. Use GitHub Security Advisories or email security@kaleidoswap.com.
+  - name: Support & General Questions
+    url: mailto:support@kaleidoswap.com
+    about: Contact support@kaleidoswap.com (never share your recovery phrase, private keys, or password).

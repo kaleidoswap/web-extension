@@ -1,0 +1,77 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+.env
+.env.local
+.env.development
+.env.production
+.env.*.local
+
+output/
+
+mnemonic_regtest_client_spark.txt
+*.mnemonic
+*.seed
+
+# Extension signing private key — never commit. The matching public key is
+# pinned in manifest.json `key`; keep this private half in a secrets vault.
+extension-signing-key.pem
+*.pem
+
+node_modules
+dist/
+dist-ssr/
+release/
+# Generated from CHANGELOG.md by scripts/extract-release-notes.mjs during a
+# tag pipeline; the CHANGELOG is the source of truth, not this file.
+release-notes.md
+*.tsbuildinfo
+build/
+coverage/
+reports/
+*.zip
+*.xpi
+*.crx
+*.map
+*.tgz
+*.tar
+*.tar.gz
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Playwright test artifacts
+test-results/
+playwright-report/
+playwright/.cache/
+test-results-integration-e2e/
+playwright-report-integration-e2e/
+
+AGENTS.md
+.claude
+
+.qa-state/
+docs/internal/
+
+# Local tool state, release packages and demo recordings
+release-artifacts/
+.worktrees/
+.wrangler/
+demo-out/
+tests/demo/
+store/

@@ -1,0 +1,85 @@
+diff --git a/dist/nwc-client.js b/dist/nwc-client.js
+index 4b9f034..728b75c 100644
+--- a/dist/nwc-client.js
++++ b/dist/nwc-client.js
+@@ -18,9 +18,11 @@
+  * nwc.close();
+  */
+ import { SimplePool, finalizeEvent, getPublicKey, nip04, nip44, } from 'nostr-tools';
++const NWC_KIND_INFO = 13194;
+ const NWC_KIND_REQUEST = 23194;
+ const NWC_KIND_RESPONSE = 23195;
+ const DEFAULT_TIMEOUT_MS = 60_000;
++const INFO_TIMEOUT_MS = 5_000;
+ const URI_SCHEME = 'nostr+walletconnect://';
+ /** Error returned by an NWC wallet service. */
+ export class NwcError extends Error {
+@@ -66,6 +68,11 @@ export function parseNwcUri(uri) {
+         throw new Error('Invalid NWC URI: missing secret');
+     return { walletPubkey, relays, secret, lud16 };
+ }
++/** Pick the request encryption from a wallet's kind-13194 info event. */
++export function selectNwcEncryption(info) {
++    const advertised = info?.tags.find((tag) => tag[0] === 'encryption')?.[1] ?? '';
++    return advertised.split(/\s+/).includes('nip44_v2') ? 'nip44' : 'nip04';
++}
+ export class NWCClient {
+     pool;
+     walletPubkey;
+@@ -75,7 +82,8 @@ export class NWCClient {
+     clientPubkey;
+     lud16;
+     timeoutMs;
+-    encryption;
++    fixedEncryption;
++    encryptionPromise;
+     /** Cached NIP-44 conversation key for this connection. */
+     convKey;
+     constructor(uri, options = {}) {
+@@ -86,12 +94,25 @@ export class NWCClient {
+         this.clientPubkey = getPublicKey(this.secretBytes);
+         this.lud16 = info.lud16;
+         this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+-        this.encryption = options.encryption ?? 'nip44';
++        this.fixedEncryption = options.encryption;
+         this.convKey = nip44.getConversationKey(this.secretBytes, this.walletPubkey);
+         this.pool = new SimplePool();
+     }
+-    encryptContent(plaintext) {
+-        return this.encryption === 'nip44'
++    /**
++     * NIP-47: a request without an `encryption` tag is read as NIP-04, so NIP-44
++     * is only used (and tagged) when the wallet's info event advertises it.
++     */
++    resolveEncryption() {
++        if (this.fixedEncryption)
++            return Promise.resolve(this.fixedEncryption);
++        this.encryptionPromise ??= this.pool
++            .get(this.relays, { kinds: [NWC_KIND_INFO], authors: [this.walletPubkey] }, { maxWait: INFO_TIMEOUT_MS })
++            .then((info) => { if (!info) throw new Error("Wallet encryption info unavailable; retry the request"); return selectNwcEncryption(info); })
++            .catch((error) => { this.encryptionPromise = undefined; throw error; });
++        return this.encryptionPromise;
++    }
++    encryptContent(encryption, plaintext) {
++        return encryption === 'nip44'
+             ? nip44.encrypt(plaintext, this.convKey)
+             : nip04.encrypt(this.secretBytes, this.walletPubkey, plaintext);
+     }
+@@ -103,11 +124,15 @@ export class NWCClient {
+     }
+     /** Low-level NIP-47 request/response round-trip. */
+     async request(method, params) {
+-        const content = this.encryptContent(JSON.stringify({ method, params }));
++        const encryption = await this.resolveEncryption();
++        const content = this.encryptContent(encryption, JSON.stringify({ method, params }));
+         const reqEvent = finalizeEvent({
+             kind: NWC_KIND_REQUEST,
+             created_at: Math.floor(Date.now() / 1000),
+-            tags: [['p', this.walletPubkey]],
++            tags: [
++                ['p', this.walletPubkey],
++                ['encryption', encryption === 'nip44' ? 'nip44_v2' : 'nip04'],
++            ],
+             content,
+         }, this.secretBytes);
+         const filter = {

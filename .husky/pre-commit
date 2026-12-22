@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+
+# --- secrets guard -----------------------------------------------------------
+# Block files that look like wallet-secret material (mnemonic dumps, raw seeds).
+# The patterns err on the cautious side — rename the file or discuss with the
+# team if this is a false positive.
+blocked=$(git diff --cached --name-only --diff-filter=AM \
+  | grep -iE '(^|/)(mnemonic[^/]*\.(txt|json|bak|key)|seed[^/]*\.(txt|json|bak))$' \
+  || true)
+if [ -n "$blocked" ]; then
+  echo "✗ Refusing to commit potential wallet-secret file(s):"
+  echo "$blocked" | sed 's/^/    /'
+  echo "  If this is intentional and safe, adjust .husky/pre-commit."
+  exit 1
+fi
+
+npx lint-staged

@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KaleidoSwap · Provider Playground</title>
+    <style>
+      :root {
+        --bg: #0b0f14;
+        --panel: #131a22;
+        --panel2: #0f151c;
+        --border: #233140;
+        --text: #e6edf3;
+        --muted: #8b9bab;
+        --primary: #14e0c8;
+        --primary-ink: #04130f;
+        --warn: #f5a623;
+        --danger: #ff5d5d;
+        --ok: #36d399;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+        background: var(--bg);
+        z-index: 10;
+      }
+      header h1 { font-size: 16px; margin: 0; letter-spacing: 0.2px; }
+      header h1 span { color: var(--primary); }
+      .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+      .pill {
+        font-size: 12px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+      .pill.on { color: var(--text); border-color: var(--primary); }
+      .pill.on .dot { background: var(--ok); }
+      main {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        padding: 16px 20px 40px;
+        max-width: 1500px;
+      }
+      @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+      .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .card > h2 {
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        margin: 0;
+        padding: 10px 14px;
+        background: var(--panel2);
+        border-bottom: 1px solid var(--border);
+        color: var(--muted);
+      }
+      .card .body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px; }
+      input, select, textarea {
+        width: 100%;
+        background: var(--panel2);
+        border: 1px solid var(--border);
+        color: var(--text);
+        border-radius: 9px;
+        padding: 8px 10px;
+        font: inherit;
+      }
+      textarea { resize: vertical; min-height: 48px; font-family: ui-monospace, monospace; font-size: 12px; }
+      .field { flex: 1; min-width: 120px; }
+      button {
+        background: var(--primary);
+        color: var(--primary-ink);
+        border: 0;
+        border-radius: 9px;
+        padding: 8px 12px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+      button:active { transform: translateY(1px); }
+      .hint { font-size: 11px; color: var(--muted); }
+      code { color: var(--warn); }
+      #log {
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+        background: #06090d;
+        border-radius: 9px;
+        padding: 10px;
+        max-height: 70vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .entry { padding: 6px 0; border-bottom: 1px solid #11181f; }
+      .entry .t { color: var(--muted); }
+      .entry.ok .label { color: var(--ok); }
+      .entry.err .label { color: var(--danger); }
+      .entry.call .label { color: var(--primary); }
+      .entry .label { font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>KaleidoSwap · <span>Provider Playground</span></h1>
+      <div class="pills" id="pills"></div>
+    </header>
+
+    <main>
+      <div class="col">
+        <!-- WebLN -->
+        <section class="card">
+          <h2>window.webln · Lightning</h2>
+          <div class="body">
+            <div class="row">
+              <button data-call="webln.enable">enable()</button>
+              <button data-call="webln.getInfo">getInfo()</button>
+              <button data-call="webln.getBalance">getBalance()</button>
+            </div>
+            <div>
+              <label>makeInvoice — amount (sats) & memo</label>
+              <div class="row">
+                <input class="field" id="ln_amt" type="number" placeholder="1000" />
+                <input class="field" id="ln_memo" placeholder="memo (optional)" />
+                <button data-call="webln.makeInvoice">makeInvoice()</button>
+              </div>
+            </div>
+            <div>
+              <label>sendPayment — BOLT11 invoice</label>
+              <div class="row">
+                <input class="field" id="ln_inv" placeholder="lnbc..." />
+                <button data-call="webln.sendPayment">sendPayment()</button>
+              </div>
+            </div>
+            <div>
+              <label>signMessage / verifyMessage</label>
+              <div class="row">
+                <input class="field" id="ln_msg" placeholder="message to sign" value="hello from playground" />
+                <button data-call="webln.signMessage">sign()</button>
+                <button class="ghost" data-call="webln.verifyMessage">verify last</button>
+              </div>
+            </div>
+            <div>
+              <label>keysend — destination pubkey & sats</label>
+              <div class="row">
+                <input class="field" id="ks_dest" placeholder="02... node pubkey" />
+                <input class="field" id="ks_amt" type="number" placeholder="100" />
+                <button data-call="webln.keysend">keysend()</button>
+              </div>
+            </div>
+            <div>
+              <label>lnurl — LNURL / Lightning Address</label>
+              <div class="row">
+                <input class="field" id="ln_lnurl" placeholder="lnurl1... or user@domain" />
+                <button data-call="webln.lnurl">lnurl()</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- WebBTC -->
+        <section class="card">
+          <h2>window.webbtc · On-chain</h2>
+          <div class="body">
+            <div class="row">
+              <button data-call="webbtc.enable">enable()</button>
+              <button data-call="webbtc.getInfo">getInfo()</button>
+              <button data-call="webbtc.getAddress">getAddress()</button>
+            </div>
+            <div>
+              <label>signMessage (BIP-322) — message & optional address</label>
+              <div class="row">
+                <input class="field" id="btc_msg" placeholder="message" value="gm" />
+                <input class="field" id="btc_addr_sign" placeholder="address (optional)" />
+                <button data-call="webbtc.signMessage">signMessage()</button>
+              </div>
+            </div>
+            <div>
+              <label>sendTransaction — address & sats</label>
+              <div class="row">
+                <input class="field" id="btc_addr" placeholder="bc1q..." />
+                <input class="field" id="btc_amt" type="number" placeholder="5000" />
+                <button data-call="webbtc.sendTransaction">sendTransaction()</button>
+              </div>
+            </div>
+            <div>
+              <label>sendPayment — BIP-21 / BOLT11 string</label>
+              <div class="row">
+                <input class="field" id="btc_pr" placeholder="bitcoin:bc1q...?amount=..." />
+                <button data-call="webbtc.sendPayment">sendPayment()</button>
+              </div>
+            </div>
+            <div>
+              <label>PSBT hex — sign / finalize / broadcast</label>
+              <textarea id="btc_psbt" placeholder="70736274ff..."></textarea>
+              <div class="row">
+                <button data-call="webbtc.signPsbt">signPsbt()</button>
+                <button class="ghost" data-call="webbtc.finalizePsbt">finalizePsbt()</button>
+                <button class="ghost" data-call="webbtc.broadcastTransaction">broadcastTx()</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="col">
+        <!-- Nostr -->
+        <section class="card">
+          <h2>window.nostr · NIP-07</h2>
+          <div class="body">
+            <div class="row">
+              <button data-call="nostr.getPublicKey">getPublicKey()</button>
+              <button data-call="nostr.getRelays">getRelays()</button>
+              <button class="ghost" data-call="nostr.fillSelf">use my pubkey ↓</button>
+            </div>
+            <div>
+              <label>signEvent — kind & content</label>
+              <div class="row">
+                <select class="field" id="ev_kind">
+                  <option value="1">1 · note</option>
+                  <option value="0">0 · profile</option>
+                  <option value="3">3 · contacts</option>
+                  <option value="4">4 · DM (encrypted)</option>
+                  <option value="9734">9734 · zap request ⚡</option>
+                  <option value="30023">30023 · long-form</option>
+                </select>
+                <input class="field" id="ev_content" placeholder="content" value="hello nostr" />
+                <button data-call="nostr.signEvent">signEvent()</button>
+              </div>
+              <p class="hint">Zap (9734) injects an <code>amount</code> + <code>p</code> tag so you can verify the popup shows the sats figure.</p>
+            </div>
+            <div>
+              <label>Zap amount (sats) — only used for kind 9734</label>
+              <input id="ev_zap" type="number" placeholder="2100" value="2100" />
+            </div>
+            <div>
+              <label>signSchnorr / hashAndSignSchnorr</label>
+              <div class="row">
+                <input class="field" id="schnorr" placeholder="32-byte hex digest, or text for hash+sign" />
+                <button data-call="nostr.signSchnorr">signSchnorr()</button>
+                <button class="ghost" data-call="nostr.hashAndSignSchnorr">hashAndSign()</button>
+              </div>
+            </div>
+            <div>
+              <label>NIP-04 / NIP-44 — peer pubkey & plaintext</label>
+              <div class="row">
+                <input class="field" id="enc_peer" placeholder="peer pubkey (hex)" />
+                <input class="field" id="enc_text" placeholder="plaintext" value="secret message" />
+              </div>
+              <div class="row">
+                <button data-call="nostr.nip04rt">nip04 round-trip</button>
+                <button data-call="nostr.nip44rt">nip44 round-trip</button>
+                <span class="hint">round-trip = encrypt then decrypt to self (click “use my pubkey” first)</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- window.bitcoin -->
+        <section class="card">
+          <h2>window.bitcoin · Wallet Standard</h2>
+          <div class="body">
+            <div class="row">
+              <button data-call="bitcoin.connect">connect()</button>
+              <button data-call="bitcoin.getAccounts">getAccounts()</button>
+              <button data-call="bitcoin.getPublicKey">getPublicKey()</button>
+              <button class="ghost" data-call="bitcoin.disconnect">disconnect()</button>
+            </div>
+            <div>
+              <label>signMessage — message & type</label>
+              <div class="row">
+                <input class="field" id="bw_msg" placeholder="message" value="gm" />
+                <select id="bw_type" style="max-width:160px">
+                  <option value="ecdsa">ecdsa</option>
+                  <option value="bip322-simple">bip322-simple</option>
+                </select>
+                <button data-call="bitcoin.signMessage">signMessage()</button>
+              </div>
+            </div>
+            <div>
+              <label>sendBitcoin — address & sats</label>
+              <div class="row">
+                <input class="field" id="bw_addr" placeholder="bc1q..." />
+                <input class="field" id="bw_amt" type="number" placeholder="5000" />
+                <button data-call="bitcoin.sendBitcoin">sendBitcoin()</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- window.rgb -->
+        <section class="card">
+          <h2>window.rgb · RGB assets</h2>
+          <div class="body">
+            <div class="row">
+              <button data-call="rgb.enable">enable()</button>
+              <button data-call="rgb.getInfo">getInfo()</button>
+              <button data-call="rgb.getAddress">getAddress()</button>
+              <button data-call="rgb.listAssets">listAssets()</button>
+            </div>
+            <div>
+              <label>issueAsset — schema, ticker, name, amounts (comma-sep), precision</label>
+              <div class="row">
+                <select class="field" id="rgb_schema" style="max-width: 90px">
+                  <option value="nia" selected>nia</option>
+                  <option value="uda">uda</option>
+                  <option value="cfa">cfa</option>
+                </select>
+                <input class="field" id="rgb_ticker" placeholder="GAME1" style="max-width: 110px" />
+                <input class="field" id="rgb_name" placeholder="Game Collectible" />
+              </div>
+              <div class="row" style="margin-top: 8px">
+                <input class="field" id="rgb_amounts" placeholder="1" value="1" />
+                <input class="field" id="rgb_precision" type="number" placeholder="0" value="0" style="max-width: 90px" />
+                <button data-call="rgb.issueAsset">issueAsset()</button>
+              </div>
+              <p class="hint">Needs a colorable UTXO (fund getAddress() first). uda/cfa reject as unsupported for now.</p>
+            </div>
+            <div>
+              <label>asset id — used by the calls below (auto-filled after issue/listAssets)</label>
+              <div class="row">
+                <input class="field" id="rgb_asset" placeholder="rgb:..." />
+                <button class="ghost" data-call="rgb.fillAsset">use first asset ↓</button>
+                <button data-call="rgb.getAssetBalance">getAssetBalance()</button>
+              </div>
+            </div>
+            <div>
+              <label>blindReceive / witnessReceive — amount (optional = any)</label>
+              <div class="row">
+                <input class="field" id="rgb_recv_amt" type="number" placeholder="1" style="max-width: 110px" />
+                <button data-call="rgb.blindReceive">blindReceive()</button>
+                <button data-call="rgb.witnessReceive">witnessReceive()</button>
+              </div>
+            </div>
+            <div>
+              <label>createUtxos — count + sats each (optional = wallet defaults)</label>
+              <div class="row">
+                <input class="field" id="rgb_utxo_num" type="number" placeholder="3" style="max-width: 90px" />
+                <input class="field" id="rgb_utxo_size" type="number" placeholder="3000" style="max-width: 110px" />
+                <button data-call="rgb.createUtxos">createUtxos()</button>
+              </div>
+            </div>
+            <div>
+              <label>wallet state — refresh / metadata use the asset id above (optional for refresh)</label>
+              <div class="row">
+                <button data-call="rgb.getBtcBalance">getBtcBalance()</button>
+                <button data-call="rgb.refresh">refresh()</button>
+                <button data-call="rgb.getAssetMetadata">getAssetMetadata()</button>
+              </div>
+            </div>
+            <div>
+              <label>cancelReceive — recipient id of a pending receive</label>
+              <div class="row">
+                <input class="field" id="rgb_cancel_recipient" placeholder="utxob:..." />
+                <button data-call="rgb.cancelReceive">cancelReceive()</button>
+              </div>
+            </div>
+            <div>
+              <label>signPsbt — base64 PSBT (vanilla inputs only)</label>
+              <div class="row">
+                <input class="field" id="rgb_psbt" placeholder="cHNidP8B..." />
+                <label><input type="checkbox" id="rgb_psbt_finalize" /> finalize</label>
+                <button data-call="rgb.signPsbt">signPsbt()</button>
+              </div>
+            </div>
+            <div>
+              <label>sendAsset — receiver's RGB invoice (preferred)…</label>
+              <div class="row">
+                <input class="field" id="rgb_invoice" placeholder="rgb:.../utxob:..." />
+                <button data-call="rgb.sendInvoice">sendAsset(invoice)</button>
+              </div>
+              <label style="margin-top: 8px">…or explicit amount + recipient id</label>
+              <div class="row">
+                <input class="field" id="rgb_send_amt" type="number" placeholder="1" style="max-width: 110px" />
+                <input class="field" id="rgb_recipient" placeholder="utxob:..." />
+                <button data-call="rgb.sendExplicit">sendAsset(explicit)</button>
+              </div>
+            </div>
+            <div>
+              <label>RGB over Lightning (RLN wallets only) — makeLnInvoice: asset amount (optional = any) + sats carried (optional)</label>
+              <div class="row">
+                <input class="field" id="rgb_ln_asset_amt" type="number" placeholder="1" style="max-width: 110px" />
+                <input class="field" id="rgb_ln_sats" type="number" placeholder="3000" style="max-width: 110px" />
+                <button data-call="rgb.makeLnInvoice">makeLnInvoice()</button>
+              </div>
+              <label style="margin-top: 8px">payLnInvoice — an RGB Lightning invoice from another wallet</label>
+              <div class="row">
+                <input class="field" id="rgb_ln_invoice" placeholder="lnbc..." />
+                <button data-call="rgb.payLnInvoice">payLnInvoice()</button>
+              </div>
+            </div>
+            <div>
+              <label>transfers — status by idx / recipient id / txid</label>
+              <div class="row">
+                <input class="field" id="rgb_transfer_id" placeholder="idx, utxob:... or txid" />
+                <button data-call="rgb.getTransferStatus">getTransferStatus()</button>
+                <button class="ghost" data-call="rgb.listTransfers">listTransfers()</button>
+              </div>
+            </div>
+            <div>
+              <label>events — pushed by the wallet's background poll (~1 min)</label>
+              <div class="row">
+                <button data-call="rgb.subscribe">on(transferReceived + transferSettled)</button>
+                <button class="ghost" data-call="rgb.unsubscribe">off() both</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Diagnostics -->
+        <section class="card">
+          <h2>Diagnostics</h2>
+          <div class="body">
+            <div class="row">
+              <button class="ghost" data-call="diag.detect">re-detect providers</button>
+              <button class="ghost" data-call="diag.iframe">iframe isolation check</button>
+              <button class="ghost" data-call="diag.clear">clear log</button>
+            </div>
+            <p class="hint">
+              Iframe check creates a same-origin iframe and reports whether the providers leak into
+              it — after the <code>all_frames:false</code> fix they should all be <b>undefined</b>.
+            </p>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div style="padding: 0 20px 40px; max-width: 1500px;">
+      <section class="card">
+        <h2>Log</h2>
+        <div class="body"><div id="log"></div></div>
+      </section>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const logEl = $("log");
+      const bigintSafe = (_k, v) => (typeof v === "bigint" ? v.toString() : v);
+
+      // Build log entries with DOM nodes + textContent only (no innerHTML).
+      function log(label, data, cls = "") {
+        const e = document.createElement("div");
+        e.className = "entry " + cls;
+
+        const t = document.createElement("span");
+        t.className = "t";
+        t.textContent = new Date().toLocaleTimeString() + " ";
+
+        const l = document.createElement("span");
+        l.className = "label";
+        l.textContent = label;
+
+        e.append(t, l);
+
+        if (data !== undefined) {
+          const body = document.createElement("span");
+          body.textContent =
+            "\n" + (typeof data === "string" ? data : JSON.stringify(data, bigintSafe, 2));
+          e.append(body);
+        }
+        logEl.prepend(e);
+      }
+
+      const PROVIDER_NAMES = ["webln", "webbtc", "bitcoin", "rgb", "nostr"];
+      let lastPresence = null;
+
+      function detect(options) {
+        const pills = $("pills");
+        pills.replaceChildren();
+        for (const n of PROVIDER_NAMES) {
+          const present = typeof window[n] !== "undefined";
+          const pill = document.createElement("span");
+          pill.className = "pill" + (present ? " on" : "");
+          const dot = document.createElement("span");
+          dot.className = "dot";
+          pill.append(dot, document.createTextNode("window." + n));
+          pills.appendChild(pill);
+        }
+        // Log only on a change (or when asked explicitly), so the backstop poll
+        // below does not fill the log with identical lines.
+        const presence = PROVIDER_NAMES.map((n) =>
+          typeof window[n] !== "undefined" ? "1" : "0",
+        ).join("");
+        if (presence !== lastPresence || options?.force) {
+          lastPresence = presence;
+          log(
+            "detect",
+            PROVIDER_NAMES.map(
+              (n) => `${n}: ${typeof window[n] !== "undefined" ? "present" : "absent"}`,
+            ).join("  ·  "),
+          );
+        }
+      }
+
+      /**
+       * Read a provider, or fail with something actionable.
+       *
+       * Without this, calling any button before the inject lands throws
+       * "Cannot read properties of undefined (reading 'enable')", which reads
+       * like a broken provider rather than a page that is simply early.
+       */
+      function requireProvider(name) {
+        const provider = window[name];
+        if (typeof provider === "undefined") {
+          throw new Error(
+            `window.${name} is not injected yet — load the unpacked extension, keep this page on ` +
+              `http://localhost (providers are not injected over file://), then reload.`,
+          );
+        }
+        return provider;
+      }
+
+      async function run(label, fn) {
+        log(label, undefined, "call");
+        try {
+          const res = await fn();
+          log(label + " →", res === undefined ? "ok" : res, "ok");
+          return res;
+        } catch (err) {
+          log(label + " ✗", { message: err?.message, code: err?.code }, "err");
+        }
+      }
+
+      let lastSignature = null,
+        lastSignedMessage = null;
+
+      function makeUnsignedEvent(kind, content) {
+        const tags = [];
+        if (kind === 9734) {
+          const sats = Number($("ev_zap").value || 0);
+          tags.push(["amount", String(sats * 1000)]); // NIP-57: millisats
+          const peer = $("enc_peer").value.trim();
+          if (peer) tags.push(["p", peer]);
+          tags.push(["relays", "wss://relay.damus.io"]);
+        }
+        return { kind, content, tags, created_at: Math.floor(Date.now() / 1000) };
+      }
+
+      const actions = {
+        "webln.enable": () => run("webln.enable", () => window.webln.enable()),
+        "webln.getInfo": () => run("webln.getInfo", () => window.webln.getInfo()),
+        "webln.getBalance": () => run("webln.getBalance", () => window.webln.getBalance()),
+        "webln.makeInvoice": () =>
+          run("webln.makeInvoice", () =>
+            window.webln.makeInvoice({
+              amount: Number($("ln_amt").value || 0) || undefined,
+              defaultMemo: $("ln_memo").value || undefined,
+            }),
+          ),
+        "webln.sendPayment": () =>
+          run("webln.sendPayment", () => window.webln.sendPayment($("ln_inv").value.trim())),
+        "webln.signMessage": async () => {
+          const r = await run("webln.signMessage", () => window.webln.signMessage($("ln_msg").value));
+          if (r) {
+            lastSignature = r.signature;
+            lastSignedMessage = r.message;
+          }
+        },
+        "webln.verifyMessage": () =>
+          run("webln.verifyMessage", () => {
+            if (!lastSignature) throw new Error("Sign a message first");
+            return window.webln.verifyMessage(lastSignature, lastSignedMessage);
+          }),
+        "webln.keysend": () =>
+          run("webln.keysend", () =>
+            window.webln.keysend({
+              destination: $("ks_dest").value.trim(),
+              amount: Number($("ks_amt").value || 0),
+            }),
+          ),
+        "webln.lnurl": () => run("webln.lnurl", () => window.webln.lnurl($("ln_lnurl").value.trim())),
+
+        "webbtc.enable": () => run("webbtc.enable", () => window.webbtc.enable()),
+        "webbtc.getInfo": () => run("webbtc.getInfo", () => window.webbtc.getInfo()),
+        "webbtc.getAddress": () => run("webbtc.getAddress", () => window.webbtc.getAddress()),
+        "webbtc.signMessage": () =>
+          run("webbtc.signMessage", () =>
+            window.webbtc.signMessage($("btc_msg").value, $("btc_addr_sign").value.trim() || undefined),
+          ),
+        "webbtc.sendTransaction": () =>
+          run("webbtc.sendTransaction", () =>
+            window.webbtc.sendTransaction($("btc_addr").value.trim(), Number($("btc_amt").value || 0)),
+          ),
+        "webbtc.sendPayment": () =>
+          run("webbtc.sendPayment", () => window.webbtc.sendPayment($("btc_pr").value.trim())),
+        "webbtc.signPsbt": () =>
+          run("webbtc.signPsbt", () => window.webbtc.signPsbt($("btc_psbt").value.trim())),
+        "webbtc.finalizePsbt": () =>
+          run("webbtc.finalizePsbt", () => window.webbtc.finalizePsbt($("btc_psbt").value.trim())),
+        "webbtc.broadcastTransaction": () =>
+          run("webbtc.broadcastTransaction", () =>
+            window.webbtc.broadcastTransaction($("btc_psbt").value.trim()),
+          ),
+
+        "bitcoin.connect": () => run("bitcoin.connect", () => window.bitcoin.connect()),
+        "bitcoin.getAccounts": () => run("bitcoin.getAccounts", () => window.bitcoin.getAccounts()),
+        "bitcoin.getPublicKey": () => run("bitcoin.getPublicKey", () => window.bitcoin.getPublicKey()),
+        "bitcoin.disconnect": () => run("bitcoin.disconnect", () => window.bitcoin.disconnect()),
+        "bitcoin.signMessage": () =>
+          run("bitcoin.signMessage", () => window.bitcoin.signMessage($("bw_msg").value, $("bw_type").value)),
+        "bitcoin.sendBitcoin": () =>
+          run("bitcoin.sendBitcoin", () =>
+            window.bitcoin.sendBitcoin($("bw_addr").value.trim(), Number($("bw_amt").value || 0)),
+          ),
+
+        "nostr.getPublicKey": () => run("nostr.getPublicKey", () => window.nostr.getPublicKey()),
+        "nostr.getRelays": () => run("nostr.getRelays", () => window.nostr.getRelays()),
+        "nostr.fillSelf": async () => {
+          const pk = await run("nostr.getPublicKey", () => window.nostr.getPublicKey());
+          if (pk) {
+            $("enc_peer").value = pk;
+            log("filled peer pubkey with your identity", pk);
+          }
+        },
+        "nostr.signEvent": () =>
+          run("nostr.signEvent", () =>
+            window.nostr.signEvent(makeUnsignedEvent(Number($("ev_kind").value), $("ev_content").value)),
+          ),
+        "nostr.signSchnorr": () =>
+          run("nostr.signSchnorr", () => window.nostr.signSchnorr($("schnorr").value.trim())),
+        "nostr.hashAndSignSchnorr": () =>
+          run("nostr.hashAndSignSchnorr", () => window.nostr.hashAndSignSchnorr($("schnorr").value)),
+        "nostr.nip04rt": async () => {
+          const peer = $("enc_peer").value.trim();
+          const text = $("enc_text").value;
+          const ct = await run("nostr.nip04.encrypt", () => window.nostr.nip04.encrypt(peer, text));
+          if (ct != null) await run("nostr.nip04.decrypt", () => window.nostr.nip04.decrypt(peer, ct));
+        },
+        "nostr.nip44rt": async () => {
+          const peer = $("enc_peer").value.trim();
+          const text = $("enc_text").value;
+          const ct = await run("nostr.nip44.encrypt", () => window.nostr.nip44.encrypt(peer, text));
+          if (ct != null) await run("nostr.nip44.decrypt", () => window.nostr.nip44.decrypt(peer, ct));
+        },
+
+        "rgb.enable": () => run("rgb.enable", () => requireProvider("rgb").enable()),
+        "rgb.getInfo": () => run("rgb.getInfo", () => requireProvider("rgb").getInfo()),
+        "rgb.getAddress": () => run("rgb.getAddress", () => requireProvider("rgb").getAddress()),
+        "rgb.listAssets": async () => {
+          const assets = await run("rgb.listAssets", () => requireProvider("rgb").listAssets());
+          const first = Array.isArray(assets) ? assets[0] : undefined;
+          const id = first && (first.id || first.asset_id || first.assetId);
+          if (id && !$("rgb_asset").value) {
+            $("rgb_asset").value = id;
+            log("filled asset id from listAssets", id);
+          }
+        },
+        "rgb.fillAsset": () => actions["rgb.listAssets"](),
+        "rgb.issueAsset": async () => {
+          const r = await run("rgb.issueAsset", () =>
+            requireProvider("rgb").issueAsset({
+              schema: $("rgb_schema").value,
+              ticker: $("rgb_ticker").value.trim(),
+              name: $("rgb_name").value.trim(),
+              amounts: $("rgb_amounts")
+                .value.split(",")
+                .map((a) => Number(a.trim()))
+                .filter((n) => n > 0),
+              precision: Number($("rgb_precision").value || 0),
+            }),
+          );
+          if (r?.assetId) {
+            $("rgb_asset").value = r.assetId;
+            log("filled asset id from issueAsset", r.assetId);
+          }
+        },
+        "rgb.getAssetBalance": () =>
+          run("rgb.getAssetBalance", () => requireProvider("rgb").getAssetBalance($("rgb_asset").value.trim())),
+        "rgb.blindReceive": () =>
+          run("rgb.blindReceive", () =>
+            requireProvider("rgb").blindReceive({
+              // Empty asset field = an invoice that accepts any asset.
+              assetId: $("rgb_asset").value.trim() || undefined,
+              amount: Number($("rgb_recv_amt").value || 0) || undefined,
+            }),
+          ),
+        "rgb.witnessReceive": () =>
+          run("rgb.witnessReceive", () =>
+            requireProvider("rgb").witnessReceive({
+              assetId: $("rgb_asset").value.trim() || undefined,
+              amount: Number($("rgb_recv_amt").value || 0) || undefined,
+            }),
+          ),
+        "rgb.createUtxos": () =>
+          run("rgb.createUtxos", () =>
+            requireProvider("rgb").createUtxos({
+              num: Number($("rgb_utxo_num").value || 0) || undefined,
+              size: Number($("rgb_utxo_size").value || 0) || undefined,
+            }),
+          ),
+        "rgb.getBtcBalance": () => run("rgb.getBtcBalance", () => requireProvider("rgb").getBtcBalance()),
+        "rgb.refresh": () =>
+          run("rgb.refresh", () => requireProvider("rgb").refresh($("rgb_asset").value.trim() || undefined)),
+        "rgb.getAssetMetadata": () =>
+          run("rgb.getAssetMetadata", () => requireProvider("rgb").getAssetMetadata($("rgb_asset").value.trim())),
+        "rgb.cancelReceive": () =>
+          run("rgb.cancelReceive", () =>
+            requireProvider("rgb").cancelReceive($("rgb_cancel_recipient").value.trim()),
+          ),
+        "rgb.signPsbt": () =>
+          run("rgb.signPsbt", () =>
+            requireProvider("rgb").signPsbt($("rgb_psbt").value.trim(), {
+              finalize: $("rgb_psbt_finalize").checked,
+            }),
+          ),
+        "rgb.sendInvoice": () =>
+          run("rgb.sendAsset(invoice)", () =>
+            requireProvider("rgb").sendAsset({ invoice: $("rgb_invoice").value.trim() }),
+          ),
+        "rgb.sendExplicit": () =>
+          run("rgb.sendAsset(explicit)", () =>
+            requireProvider("rgb").sendAsset({
+              assetId: $("rgb_asset").value.trim(),
+              amount: Number($("rgb_send_amt").value || 0),
+              recipientId: $("rgb_recipient").value.trim(),
+            }),
+          ),
+        "rgb.listTransfers": () =>
+          run("rgb.listTransfers", () =>
+            requireProvider("rgb").listTransfers($("rgb_asset").value.trim() || undefined),
+          ),
+        "rgb.makeLnInvoice": () =>
+          run("rgb.makeLnInvoice", () =>
+            requireProvider("rgb").makeLnInvoice({
+              assetId: $("rgb_asset").value.trim(),
+              assetAmount: Number($("rgb_ln_asset_amt").value || 0) || undefined,
+              amountSats: Number($("rgb_ln_sats").value || 0) || undefined,
+            }),
+          ),
+        "rgb.payLnInvoice": () =>
+          run("rgb.payLnInvoice", () =>
+            requireProvider("rgb").payLnInvoice({ invoice: $("rgb_ln_invoice").value.trim() }),
+          ),
+        "rgb.getTransferStatus": () =>
+          run("rgb.getTransferStatus", () =>
+            requireProvider("rgb").getTransferStatus(
+              $("rgb_transfer_id").value.trim(),
+              $("rgb_asset").value.trim() || undefined,
+            ),
+          ),
+        "rgb.subscribe": () => {
+          requireProvider("rgb").on("transferReceived", onTransferReceived);
+          requireProvider("rgb").on("transferSettled", onTransferSettled);
+          log("rgb events", "subscribed to transferReceived + transferSettled", "ok");
+        },
+        "rgb.unsubscribe": () => {
+          requireProvider("rgb").off("transferReceived", onTransferReceived);
+          requireProvider("rgb").off("transferSettled", onTransferSettled);
+          log("rgb events", "unsubscribed", "ok");
+        },
+
+        "diag.detect": () => detect({ force: true }),
+        "diag.clear": () => logEl.replaceChildren(),
+        "diag.iframe": () => {
+          const f = document.createElement("iframe");
+          f.style.display = "none";
+          f.src = location.href;
+          f.onload = () => {
+            const w = f.contentWindow;
+            log(
+              "iframe isolation",
+              ["webln", "webbtc", "bitcoin", "rgb", "nostr"].map((n) => `${n}: ${typeof w[n]}`).join("  ·  ") +
+                "   (expect all 'undefined' after the all_frames:false fix)",
+              "ok",
+            );
+            f.remove();
+          };
+          document.body.appendChild(f);
+        },
+      };
+
+      document.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-call]");
+        if (!btn) return;
+        const key = btn.getAttribute("data-call");
+        const fn = actions[key];
+        if (fn) fn();
+        else log("no handler for " + key, undefined, "err");
+      });
+
+      const onTransferReceived = (t) => log("event: rgb.transferReceived", t, "ok");
+      const onTransferSettled = (t) => log("event: rgb.transferSettled", t, "ok");
+
+      // Providers arrive asynchronously: the content script runs at
+      // document_start and appends <script src="injected.js">, which the browser
+      // fetches and executes on its own schedule. This page can therefore run
+      // either before or after `window.rgb` exists.
+      //
+      // Both orderings are covered by checking once now AND re-checking on the
+      // ready events — if the events fired before these listeners attached, the
+      // providers already exist and the immediate detect() sees them.
+      //
+      // Previously the listeners only logged, and the sole refresh was a single
+      // re-check 300ms in. Any inject slower than that (cold service worker,
+      // contended page load) left every pill dark and every call throwing
+      // "Cannot read properties of undefined" — the intermittent failure this
+      // page was reported for.
+      for (const ev of ["webln:ready", "webbtc:ready", "bitcoin:ready", "rgb:ready", "nostr:ready"]) {
+        window.addEventListener(ev, () => {
+          log("event: " + ev, undefined, "ok");
+          detect();
+        });
+      }
+
+      detect();
+
+      // Backstop for the case where no ready event arrives at all — a failed
+      // inject, or a future rename of the event names. Self-cancels as soon as
+      // the providers appear, and gives up after ~10s rather than polling on
+      // forever.
+      let detectAttempts = 0;
+      const detectPoll = setInterval(() => {
+        detectAttempts += 1;
+        detect();
+        if (typeof window.rgb !== "undefined" || detectAttempts >= 40) {
+          clearInterval(detectPoll);
+          if (typeof window.rgb === "undefined") {
+            log(
+              "detect",
+              "no providers after 10s — is the unpacked extension loaded, and is this page on http://localhost?",
+              "err",
+            );
+          }
+        }
+      }, 250);
+    </script>
+  </body>
+</html>

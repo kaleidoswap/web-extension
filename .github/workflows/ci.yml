@@ -1,0 +1,317 @@
+# Gates for every pull request and every push to dev/main. release.yml calls
+# this workflow too, so a tag is only packaged once the same gates pass on it.
+#
+# No job here holds a secret: pull requests from forks run this workflow
+# unchanged. Actions are pinned to commit SHAs (the tag is a comment) and the
+# Playwright image to a digest, so a moved tag cannot change what runs here.
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      full_e2e:
+        description: Also run the full browser suite (everything not tagged @smoke)
+        type: boolean
+        default: false
+
+# The `ci-` prefix keeps this group distinct from the caller's when release.yml
+# runs this as a reusable workflow (github.workflow is then the caller's name).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # Node 22, not 20: Node 20 is past end-of-life and lacks web globals
+  # (EventSource, WebSocket) the test suites rely on.
+  NODE_VERSION: 22
+
+jobs:
+  check:
+    name: Type-check, lint, format
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Secrets guard
+        run: |
+          matches=$(git ls-files \
+            | grep -iE '(^|/)(mnemonic[^/]*\.(txt|json|bak|key)|seed[^/]*\.(txt|json|bak))$' \
+            || true)
+          if [ -n "$matches" ]; then
+            echo "Blocked: wallet-secret file(s) tracked in the repo:"
+            while IFS= read -r f; do echo "    $f"; done <<< "$matches"
+            exit 1
+          fi
+          echo "Secrets guard: OK, no mnemonic/seed files tracked."
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Version parity (package.json vs manifest.json)
+        run: pnpm run check:version-parity
+
+      - name: Type-check
+        run: pnpm run type-check
+
+      # tsconfig.json excludes tests/, so the step above never sees a spec
+      # file. This ratchets them instead (scripts/check-test-types.mjs).
+      - name: Type-check tests (ratchet)
+        run: pnpm run check:test-types
+
+      # The pre-commit hook only covers staged files; this catches drift
+      # pushed around it.
+      - name: ESLint
+        run: pnpm run lint
+
+      - name: Prettier
+        run: pnpm run format:check
+
+      - name: Design tokens
+        run: pnpm run check:tokens
+
+      - name: Translations
+        run: pnpm run check:i18n
+
+  license-audit:
+    name: Licenses, RGB wasm provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Dependency licenses
+        run: pnpm run check:licenses
+
+      # The RGB wallet ships a forked wasm build: pin its tarball, binary and
+      # source commit (via npm provenance) to the reviewed release.
+      - name: RGB wasm artifact provenance
+        run: pnpm run check:rgb-wasm-artifact -- --provenance
+
+  build:
+    name: Build, bundle size, production manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Packaged RGB wasm matches the pin
+        run: pnpm run check:rgb-wasm-artifact -- --dist
+
+      - name: Bundle size budget
+        run: pnpm run check:bundle-size
+
+      - name: Production manifest
+        run: pnpm run check:prod-manifest
+
+      # Warn-only without a release tag: reports which feedback transport this
+      # build would use. release.yml runs it strict, with the key present.
+      - name: Feedback transport
+        run: pnpm run check:feedback-transport
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 3
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Coverage thresholds live in vitest.config.ts and fail the job on a
+      # regression.
+      - name: Vitest with coverage
+        run: pnpm run test:unit:coverage
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Deterministic browser suites: no funded wallet, mnemonic or external
+  # service. Each loads the extension from the dist/ the build job produced.
+  e2e:
+    name: E2E ${{ matrix.suite.name }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      # Keep the tag in step with @playwright/test in package.json.
+      image: mcr.microsoft.com/playwright:v1.66.1-jammy@sha256:5998689d6e9096a1dcf8340e960a35fe4369b933bc0746d0e1ec83348e084673
+      options: --ipc=host
+    env:
+      # The image ships its browsers here; the pnpm-installed Playwright must
+      # look in the same place or it cannot find Chromium.
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          # Fast UI smoke: the extension boots and paints its first screen.
+          - name: smoke
+            run: npx playwright test --grep @smoke
+            reports: |
+              playwright-report/
+              test-results/
+          # Real NIP-07 provider, confirmation popups, MV3 service-worker
+          # recovery and NWC prompts against an in-process TLS relay.
+          - name: dapp-connections
+            run: npx playwright test -c tests/integration-e2e/playwright.config.ts dapp-connections.spec.ts
+            reports: |
+              playwright-report-integration-e2e/
+              test-results-integration-e2e/
+          - name: maker-swaps
+            run: npx playwright test tests/maker-asset-swap-ui.spec.ts tests/maker-swap-ui.spec.ts
+            reports: |
+              playwright-report/
+              test-results/
+          - name: passkey
+            run: npx playwright test tests/passkey-wallet.spec.ts tests/accessibility.spec.ts
+            reports: |
+              playwright-report/
+              test-results/
+          # Upgrade persistence and onboarding; rebuilds dist/ itself.
+          - name: deterministic
+            run: >-
+              pnpm run build &&
+              npx playwright test -c tests/integration-e2e/playwright.config.ts
+              upgrade-persistence.spec.ts onboarding-create.spec.ts onboarding-import-network.spec.ts
+            reports: |
+              playwright-report-integration-e2e/
+              test-results-integration-e2e/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      # No-op when the image already has the matching browser build.
+      - run: npx playwright install chromium
+
+      - name: Run ${{ matrix.suite.name }}
+        run: ${{ matrix.suite.run }}
+
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-${{ matrix.suite.name }}
+          path: ${{ matrix.suite.reports }}
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The broader browser suite runs on demand only.
+  e2e-full:
+    name: E2E full suite
+    if: github.event_name == 'workflow_dispatch' && inputs.full_e2e
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-jammy@sha256:5998689d6e9096a1dcf8340e960a35fe4369b933bc0746d0e1ec83348e084673
+      options: --ipc=host
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - run: npx playwright install chromium
+
+      - run: npx playwright test --grep-invert @smoke
+
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-full
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore

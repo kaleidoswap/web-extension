@@ -1,0 +1,72 @@
+name: Bug report
+description: Report a bug in the KaleidoSwap browser extension
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste your recovery phrase, private keys, password, or raw backup files.**
+        For security vulnerabilities, use [GitHub Security Advisories](https://github.com/kaleidoswap/web-extension/security/advisories/new) instead.
+  - type: input
+    id: version
+    attributes:
+      label: Extension version
+      placeholder: "e.g. 1.0.0 (Chrome Web Store)"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: "e.g. Chrome 131 on macOS 15"
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Affected layer / feature
+      options:
+        - Bitcoin / RGB-L1
+        - Spark / Flashnet
+        - Arkade / Bark
+        - Liquid
+        - Lightning / NWC / LND
+        - Nostr (NIP-07 / NIP-46)
+        - dApp Providers (WebLN / WebBTC / WebRGB)
+        - Backup / Recovery / Passkey
+        - UI / Other
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network
+      options:
+        - Mainnet
+        - Signet / Mutinynet
+        - Testnet
+        - Regtest
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the extension and go to '...'
+        2. Click '...'
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Filtered logs or screenshots (optional)
+      description: Redact any addresses, invoices, or sensitive details.

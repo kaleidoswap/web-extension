@@ -1,0 +1,144 @@
+# Chrome Web Store: build the store package for a release tag and submit it
+# for review through the Chrome Web Store API. Manual, so a beta tag reaches
+# the store only when someone decides it should:
+#
+#   gh workflow run chrome-web-store.yml --ref <tag>
+#
+# The store build differs from the release zip (TARGET_CHANNEL=store drops
+# manifest.key), so it is built here, attested, and the submit job uploads
+# exactly that attested package. STAGED_PUBLISH by default: an approved
+# version waits for a manual Publish in the Developer Dashboard. Set the
+# CWS_PUBLISH_TYPE variable to DEFAULT_PUBLISH to go live on approval.
+name: Chrome Web Store
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: chrome-web-store
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Store package ${{ github.ref_name }}
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release-build
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      CI_COMMIT_TAG: ${{ github.ref_name }}
+      TARGET_CHANNEL: store
+    outputs:
+      zip: ${{ steps.zip.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: echo "CI_COMMIT_SHORT_SHA=${GITHUB_SHA::8}" >> "$GITHUB_ENV"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # No dependency cache on a release build (see release.yml).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Tag matches package.json, manifest.json and CHANGELOG
+        run: node scripts/check-release-tag.mjs
+
+      - name: Build
+        run: pnpm run build
+        env:
+          VITE_WEB3FORMS_ACCESS_KEY: ${{ secrets.VITE_WEB3FORMS_ACCESS_KEY }}
+          VITE_FLASHNET_ORCHESTRA_KEY: ${{ secrets.VITE_FLASHNET_ORCHESTRA_KEY }}
+
+      - name: Packaged RGB wasm is the pinned, provenance-checked release
+        run: pnpm run check:rgb-wasm-artifact -- --dist --provenance
+
+      - name: Production manifest (store channel)
+        run: pnpm run check:prod-manifest
+
+      - name: Bundle size budget
+        run: pnpm run check:bundle-size
+
+      - name: Feedback transport
+        run: pnpm run check:feedback-transport
+        env:
+          VITE_WEB3FORMS_ACCESS_KEY: ${{ secrets.VITE_WEB3FORMS_ACCESS_KEY }}
+
+      - name: Legal documents
+        run: pnpm run check:legal-documents
+
+      - name: Store zip
+        id: zip
+        run: |
+          set -euo pipefail
+          ZIP="$(./scripts/create-store-zip.sh)"
+          echo "name=$(basename "$ZIP")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: store/*.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store
+          path: store/
+          if-no-files-found: error
+          retention-days: 90
+
+  submit:
+    name: Submit ${{ github.ref_name }} for review
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Holds the store OAuth credentials. Restricted to `v*` tags, needs a
+    # reviewer.
+    environment: chrome-web-store
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      # For scripts/publish-chrome-web-store.mjs; it needs no dependencies.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: store
+          path: store/
+
+      - name: Package is the one built and attested above
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: store/${{ needs.build.outputs.zip }}
+        run: |
+          gh attestation verify "$ZIP" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/chrome-web-store.yml" \
+            --source-ref "refs/tags/$GITHUB_REF_NAME" --source-digest "$GITHUB_SHA"
+
+      - name: Upload and submit for review
+        env:
+          ZIP: store/${{ needs.build.outputs.zip }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
+          CWS_PUBLISH_TYPE: ${{ vars.CWS_PUBLISH_TYPE }}
+        run: node scripts/publish-chrome-web-store.mjs "$ZIP"

@@ -1,0 +1,97 @@
+# Verify a maintainer's detached signature and publish the GitHub Release.
+#
+# This workflow does NOT sign (see release.yml). A maintainer signs the zip
+# attached to the draft GitHub Release and uploads the .asc next to it:
+#
+#   gh release download <tag> --pattern 'kaleidoswap-extension-<tag>.zip'
+#   gpg --armor --detach-sign kaleidoswap-extension-<tag>.zip
+#   gh release upload <tag> kaleidoswap-extension-<tag>.zip.asc
+#   gh workflow run release-signature.yml --ref <tag>
+#
+# The job checks that the zip is the one release.yml built and attested, and
+# that the signature verifies against the public key committed in
+# release-keys/ at that tag, before publishing the draft release. A signature
+# that does not match is worse than none: it reads as evidence of tampering.
+name: Release signature
+
+on:
+  workflow_dispatch:
+
+# Shared with release.yml, so the two never touch the same release at once.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify signature & publish ${{ github.ref_name }}
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      attestations: read
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Verify the zip and its signature
+        run: |
+          set -euo pipefail
+          ZIP="kaleidoswap-extension-$TAG.zip"
+          mkdir -p sig
+          if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir sig \
+              --pattern "$ZIP" --pattern "$ZIP.asc"; then
+            echo "Could not download $ZIP and $ZIP.asc from the $TAG release." >&2
+            exit 1
+          fi
+          if [ ! -f "sig/$ZIP.asc" ]; then
+            echo "No signature uploaded to the $TAG release yet." >&2
+            echo "Sign the release zip, then: gh release upload $TAG $ZIP.asc" >&2
+            exit 1
+          fi
+          gh attestation verify "sig/$ZIP" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$GITHUB_REF_NAME" --source-digest "$GITHUB_SHA"
+
+          GNUPGHOME="$(mktemp -d)"
+          export GNUPGHOME
+          gpg --batch --import release-keys/kaleidoswap-release-signing-key.asc
+          if ! gpg --batch --verify "sig/$ZIP.asc" "sig/$ZIP"; then
+            echo "Signature does not verify against the released zip; refusing." >&2
+            echo "Sign the zip downloaded from the release, not a local rebuild." >&2
+            exit 1
+          fi
+          echo "Signature verified against $ZIP."
+
+      # Publish only if the draft still holds exactly the files verified above.
+      - name: Publish the GitHub Release
+        run: |
+          set -euo pipefail
+          ZIP="kaleidoswap-extension-$TAG.zip"
+          expected="$(printf '%s\n' "$ZIP" "$ZIP.asc" "kaleidoswap-extension-$TAG.sha256" | sort)"
+          actual="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort)"
+          if [ "$actual" != "$expected" ]; then
+            echo "Unexpected assets on the $TAG release; refusing to publish:" >&2
+            echo "$actual" >&2
+            exit 1
+          fi
+          mkdir -p recheck
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir recheck \
+            --pattern "$ZIP" --pattern "$ZIP.asc"
+          cmp "recheck/$ZIP" "sig/$ZIP"
+          cmp "recheck/$ZIP.asc" "sig/$ZIP.asc"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "Released $TAG with its signature." >> "$GITHUB_STEP_SUMMARY"
