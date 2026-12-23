@@ -5,12 +5,14 @@ import { getBtcPriceMulti } from "@/lib/runtime/background-api-protocol";
 import { FIAT_CURRENCY_CODES } from "@/lib/assets/fiat-currencies";
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes (mirrors background alarm)
-const INITIAL_DELAY_MS = 1_500; // Small delay so popup renders first
+// With a seeded price the first fetch can wait for the popup to render. With
+// none, fiat values are missing until it lands, so it goes out at once.
+const INITIAL_DELAY_MS = 1_500;
 
 /**
  * Automatically fetches and updates BTC price in the wallet store.
  *
- * - Fetches immediately on mount (with a small delay)
+ * - Fetches on mount: at once without a seeded price, after a short delay with one
  * - Re-fetches whenever `currentCurrency` changes
  * - Polls every 5 minutes in the background
  *
@@ -39,7 +41,8 @@ export function useBtcPrice() {
       }
     };
 
-    const initialTimer = setTimeout(fetchPrice, INITIAL_DELAY_MS);
+    const hasSeedPrice = Object.keys(useWalletStore.getState().btcPrices).length > 0;
+    const initialTimer = setTimeout(fetchPrice, hasSeedPrice ? INITIAL_DELAY_MS : 0);
     const pollTimer = setInterval(fetchPrice, POLL_INTERVAL_MS);
     return () => {
       active = false;

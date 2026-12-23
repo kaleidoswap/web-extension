@@ -159,16 +159,17 @@ describe("RgbUtxoManagement", () => {
     );
     expect(explorerLink).not.toBeNull();
 
+    expect(container.querySelector('[data-testid="rgb-slot-map"]')).not.toBeNull();
     expect(container.querySelectorAll('[data-testid="rgb-utxo-card"]')).toHaveLength(5);
 
-    const feesFilter = Array.from(container.querySelectorAll("button")).find((btn) =>
-      btn.textContent?.startsWith("Fees"),
+    const btcFilter = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.startsWith("Bitcoin"),
     )!;
     await act(async () => {
-      feesFilter.click();
+      btcFilter.click();
     });
     expect(container.querySelectorAll('[data-testid="rgb-utxo-card"]')).toHaveLength(1);
-    expect(container.textContent).toContain("Bitcoin (fees)");
+    expect(container.textContent).toContain("Spendable Bitcoin");
   });
 
   it("opens the create modal in manage mode and creates slots even when slots already exist", async () => {

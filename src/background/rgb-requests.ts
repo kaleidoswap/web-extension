@@ -8,6 +8,7 @@ import {
   isTerminalRgbRequest,
   requestStatus,
   rgbEnum,
+  type RgbReceivePayment,
   type RgbReceiveRequest,
   type RgbRequestsView,
 } from "@/lib/transfers/rgb-requests";
@@ -78,12 +79,43 @@ export function reconcileRgbRequests(
   const result = new Map(
     saved.map((r) => [r.recipientId, { ...r, status: "unknown" as RgbReceiveRequest["status"] }]),
   );
+  const grouped = new Map<string, Record<string, unknown>[]>();
   for (const transfer of transfers) {
     const kind = rgbEnum(transfer.kind);
     if (!/^Receive/.test(kind)) continue;
     const recipientId = String(transfer.recipientId ?? transfer.recipient_id ?? "");
     if (!recipientId) continue;
+    const list = grouped.get(recipientId);
+    if (list) list.push(transfer);
+    else grouped.set(recipientId, [transfer]);
+  }
+  for (const [recipientId, matchedTransfers] of grouped.entries()) {
     const previous = saved.find((r) => r.recipientId === recipientId);
+    const payments: RgbReceivePayment[] = matchedTransfers.map((t) => {
+      const tExp =
+        finite(t.expiration ?? t.expirationTimestamp ?? t.expiration_timestamp) ??
+        previous?.expiresAt ??
+        null;
+      let tStatus = requestStatus(t.status, tExp);
+      if (tStatus === "failed" && previous?.status === "cancelled") tStatus = "cancelled";
+      const tBatch = finite(t.batchTransferIdx ?? t.batch_transfer_idx);
+      return {
+        ...(tBatch !== null ? { batchTransferIdx: tBatch } : {}),
+        status: tStatus,
+        receivedAmount: receivedFungibleAmount(t.assignments),
+        txid: typeof t.txid === "string" ? t.txid : undefined,
+        createdAt: finite(t.createdAt ?? t.created_at) ?? previous?.createdAt ?? 0,
+      };
+    });
+    // Pick the primary transfer for top-level display: prefer waiting/incoming, else latest.
+    const transfer =
+      matchedTransfers.find((t) => {
+        const st = rgbEnum(t.status).toLowerCase();
+        return (
+          st === "waitingcounterparty" || st === "waitingconfirmations" || st === "waitingbroadcast"
+        );
+      }) ?? matchedTransfers[matchedTransfers.length - 1];
+    const kind = rgbEnum(transfer.kind);
     const expiresAt =
       finite(
         transfer.expiration ?? transfer.expirationTimestamp ?? transfer.expiration_timestamp,
@@ -100,6 +132,11 @@ export function reconcileRgbRequests(
       assignment && typeof assignment === "object"
         ? finite(assignment.Fungible ?? (assignment.type === "Fungible" ? assignment.value : null))
         : null;
+    const activePayments = payments.filter(
+      (p) => p.status === "incoming" || p.status === "received",
+    );
+    const quota =
+      previous?.quota ?? (activePayments.length > 1 ? activePayments.length : undefined);
     result.set(recipientId, {
       ...previous,
       recipientId,
@@ -122,6 +159,8 @@ export function reconcileRgbRequests(
       minConfirmations: previous?.minConfirmations ?? 0,
       status,
       archived: previous?.archived ?? false,
+      ...(quota && quota > 1 ? { quota } : {}),
+      ...(payments.length > 1 || (quota && quota > 1) ? { payments } : {}),
       ...(batch !== null ? { batchTransferIdx: batch } : {}),
       receiveOutpoint: outpoint(transfer.receiveUtxo ?? transfer.receive_utxo),
       txid: typeof transfer.txid === "string" ? transfer.txid : undefined,
@@ -165,6 +204,7 @@ export async function createTrackedRgbInvoice(
     throw new Error("RGB wallet returned an incomplete invoice");
   const createdAt = Math.floor(Date.now() / 1000);
   const assignment = params.assignment as { value?: number } | undefined;
+  const quota = finite(params.quota);
   registry.requests.push({
     recipientId,
     invoice: result.invoice,
@@ -178,6 +218,7 @@ export async function createTrackedRgbInvoice(
     minConfirmations: Number(params.minConfirmations ?? 1),
     status: "waiting",
     archived: false,
+    ...(quota !== null && quota > 1 ? { quota } : {}),
     ...(meta.origin ? { origin: meta.origin } : {}),
   });
   await write(adapter, scope, registry);

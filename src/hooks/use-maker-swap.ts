@@ -386,9 +386,15 @@ export function useMakerSwap(
         if (created.lockAmount > estimate.sendSat || created.receiveAmount < minReceive) {
           throw new Error("The maker's terms moved from what you approved. Review the swap again.");
         }
+        onCreated?.(created.id);
         await refreshSwaps();
-        // Pinned to the claim preimage this wallet just made for the swap.
-        await backgroundApi.fundMakerV2Submarine(created.id, created.claimHash);
+        try {
+          // Pinned to the claim preimage this wallet just made for the swap.
+          await backgroundApi.fundMakerV2Submarine(created.id, created.claimHash);
+        } catch (err) {
+          await refreshSwaps().catch(() => undefined);
+          throw new MakerSwapFundingError(created.id, err);
+        }
         await refreshSwaps();
         return created.id;
       }
@@ -396,19 +402,21 @@ export function useMakerSwap(
       const payer = reversePayer(route);
       if (!payer) throw new Error("This route has no Lightning account to pay from");
       const to = makerAssetOf(route.to);
-      // L-USDT: the review's receive, less a little rate drift, is the least
-      // the background lets the maker lock — checked at create and again
-      // before the invoice is paid.
-      const minReceive =
-        to === "L-USDT"
-          ? Math.max(1, Math.floor(estimate.receive * (1 - APPROVED_RECEIVE_SLACK)))
-          : undefined;
+      // The review's receive, less a little drift, is the least the background
+      // lets the maker lock, checked at create before anything is paid.
+      const minReceive = Math.max(1, Math.floor(estimate.receive * (1 - APPROVED_RECEIVE_SLACK)));
       const created = await backgroundApi.createMakerV2Reverse(estimate.sendSat, to, minReceive);
-      if (minReceive !== undefined && created.onchainAmount < minReceive) {
+      if (created.onchainAmount < minReceive) {
         throw new Error("The maker would lock less than you approved. Review the swap again.");
       }
+      onCreated?.(created.id);
       await refreshSwaps();
-      await backgroundApi.payMakerV2Reverse(created.id, payer);
+      try {
+        await backgroundApi.payMakerV2Reverse(created.id, payer);
+      } catch (err) {
+        await refreshSwaps().catch(() => undefined);
+        throw new MakerSwapFundingError(created.id, err);
+      }
       await refreshSwaps();
       return created.id;
     },

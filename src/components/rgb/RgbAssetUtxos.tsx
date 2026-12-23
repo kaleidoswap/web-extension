@@ -114,14 +114,14 @@ export function RgbAssetUtxos({
               <span className="block text-sm font-semibold tabular-nums text-white">
                 {summary.freeSlots}
               </span>
-              <span className="block text-xxs text-white/45">empty, ready to receive</span>
+              <span className="block text-xxs text-white/45">RGB slots ready</span>
             </div>
             <div className="rounded-2xl bg-card/60 px-3 py-2.5">
               <span className="block text-sm font-semibold tabular-nums text-white">
                 {summary.plainCoins}
               </span>
               <span className="block truncate text-xxs text-white/45">
-                plain bitcoin · {formatSats(summary.plainSats)}
+                spendable Bitcoin · {formatSats(summary.plainSats)}
               </span>
             </div>
           </div>

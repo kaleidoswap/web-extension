@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, cn, Icon, useToast } from "kaleido-ui";
 import { useWalletStore } from "@/store/wallet-store";
@@ -75,12 +75,16 @@ export function IssueAssetForm({
     </label>
   );
 
+  const submittingRef = useRef(false);
+
   const submit = async () => {
+    if (submittingRef.current || busy) return;
     const draft = parseIssueAssetInput(input, network);
     if (!draft.ok) {
       setError(draft.error);
       return;
     }
+    submittingRef.current = true;
     setBusy(true);
     try {
       const { ok: _ok, ...params } = draft;
@@ -96,6 +100,7 @@ export function IssueAssetForm({
         variant: "destructive",
       });
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };

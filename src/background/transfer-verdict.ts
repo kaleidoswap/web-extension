@@ -8,6 +8,7 @@
  */
 
 import { log } from "@/lib/log";
+import { STORAGE_KEYS } from "@/lib/runtime/storage-keys";
 import { classifyTransferError } from "@/lib/transfers/transfer-errors";
 import type { TransferErrorClassification } from "@/lib/transfers/transfer-errors";
 import { assessTransferSubmission, decideRecovery } from "@/lib/transfers/submission-state";
@@ -18,6 +19,7 @@ import type {
 
 interface GuardableAdapter {
   protocolName: string;
+  network?: string;
   listTransfers?: (options?: { asset_id?: string }) => Promise<unknown>;
   failRgbTransfers?: (params?: {
     batchTransferIdx?: number | null;
@@ -33,38 +35,92 @@ export interface TransferVerdict {
 
 const UNRESOLVED_KEY_PREFIX = "unresolved_send:";
 
-function unresolvedKey(protocolName: string, assetId: string): string {
-  return `${UNRESOLVED_KEY_PREFIX}${protocolName}:${assetId}`;
+async function resolveScope(protocolName: string, adapterNetwork?: string): Promise<string> {
+  try {
+    const stored = await chrome.storage.local.get([
+      STORAGE_KEYS.MASTER_MNEMONIC_FINGERPRINT,
+      STORAGE_KEYS.PROTOCOLS,
+    ]);
+    const fpRaw = stored[STORAGE_KEYS.MASTER_MNEMONIC_FINGERPRINT];
+    const walletScope =
+      typeof fpRaw === "string" && fpRaw.length > 0 ? fpRaw.slice(0, 12) : "default";
+    let network = adapterNetwork;
+    if (!network) {
+      const protos = stored[STORAGE_KEYS.PROTOCOLS] as
+        Record<string, { network?: unknown } | undefined> | undefined;
+      const protoKey =
+        protocolName === "RGB_L1"
+          ? "rgbL1"
+          : protocolName === "RGB_LN" || protocolName === "RGB"
+            ? "rgb"
+            : protocolName.toLowerCase();
+      const rawNet = protos?.[protoKey]?.network;
+      if (typeof rawNet === "string" && rawNet.length > 0) network = rawNet;
+    }
+    return `${walletScope}:${network || "unknown"}`;
+  } catch {
+    return `default:${adapterNetwork || "unknown"}`;
+  }
+}
+
+function unresolvedKey(protocolName: string, scope: string, assetId: string): string {
+  return `${UNRESOLVED_KEY_PREFIX}${scope}:${protocolName}:${assetId}`;
 }
 
 async function rememberUnresolvedOutcome(
   protocolName: string,
+  scope: string,
   assetId: string,
   verdict: TransferVerdict,
 ): Promise<void> {
-  await chrome.storage.session
+  await chrome.storage.local
     .set({
-      [unresolvedKey(protocolName, assetId)]: {
+      [unresolvedKey(protocolName, scope, assetId)]: {
         at: Date.now(),
         category: verdict.classification.category,
         observedStatus: verdict.assessment?.observedStatus ?? null,
       },
     })
-    .catch(() => undefined);
+    .catch((err) => {
+      log.warn("[Background] failed to persist unresolved-send hold", {
+        protocol: protocolName,
+        assetId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
 }
 
 async function readUnresolvedOutcome(
   protocolName: string,
+  scope: string,
   assetId: string,
 ): Promise<Record<string, unknown> | null> {
-  const key = unresolvedKey(protocolName, assetId);
-  const stored = await chrome.storage.session.get(key).catch(() => ({}) as Record<string, unknown>);
-  const value = (stored as Record<string, unknown>)[key];
-  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  const key = unresolvedKey(protocolName, scope, assetId);
+  try {
+    const stored = await chrome.storage.local.get(key);
+    const value = (stored as Record<string, unknown>)[key];
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  } catch (err) {
+    // Fail CLOSED on storage read errors so a transient storage failure cannot
+    // silently bypass an active unresolved-send hold.
+    log.warn("[Background] could not read unresolved-send hold; failing closed", {
+      protocol: protocolName,
+      assetId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { storageReadError: true };
+  }
 }
 
-export async function clearUnresolvedOutcome(protocolName: string, assetId: string): Promise<void> {
-  await chrome.storage.session.remove(unresolvedKey(protocolName, assetId)).catch(() => undefined);
+export async function clearUnresolvedOutcome(
+  protocolName: string,
+  assetId: string,
+  scope?: string,
+): Promise<void> {
+  const resolvedScope = scope ?? (await resolveScope(protocolName));
+  await chrome.storage.local
+    .remove(unresolvedKey(protocolName, resolvedScope, assetId))
+    .catch(() => undefined);
 }
 
 async function assessFromWallet(
@@ -121,7 +177,8 @@ export async function attachTransferVerdict(
   });
 
   if (decision.action === "inspect" && assetId) {
-    await rememberUnresolvedOutcome(adapter.protocolName, assetId, verdict);
+    const scope = await resolveScope(adapter.protocolName, adapter.network);
+    await rememberUnresolvedOutcome(adapter.protocolName, scope, assetId, verdict);
   }
 
   // Must ride inside `data`: the message boundary serializes only
@@ -148,7 +205,8 @@ export async function assertNoUnresolvedOutcome(
   assetId: string | undefined,
 ): Promise<void> {
   if (!assetId) return;
-  const block = await readUnresolvedOutcome(adapter.protocolName, assetId);
+  const scope = await resolveScope(adapter.protocolName, adapter.network);
+  const block = await readUnresolvedOutcome(adapter.protocolName, scope, assetId);
   if (!block) return;
 
   const assessment = await assessFromWallet(adapter, assetId);
@@ -157,7 +215,7 @@ export async function assertNoUnresolvedOutcome(
       protocol: adapter.protocolName,
       assetId,
     });
-    await clearUnresolvedOutcome(adapter.protocolName, assetId);
+    await clearUnresolvedOutcome(adapter.protocolName, assetId, scope);
     return;
   }
 

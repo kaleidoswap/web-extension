@@ -122,8 +122,14 @@ export function SwapFormCard({
   onSubmit,
 }: SwapFormCardProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [flipCount, setFlipCount] = useState(0);
   const hasSummary = Boolean(quoteSummaryLeft || quoteSummaryRight);
   const hasExpandableDetails = Boolean(quoteDetails && quoteDetails.length > 0);
+
+  const handleFlipClick = () => {
+    setFlipCount((count) => count + 1);
+    onFlip();
+  };
 
   return (
     <div className="space-y-2.5">
@@ -131,9 +137,11 @@ export function SwapFormCard({
       <div className="relative space-y-1.5">
         {/* YOU PAY */}
         <div
+          key={`pay-${flipCount}`}
           className={cn(
             "rounded-2xl border bg-card/80 p-3.5 transition-colors",
             hasErrorState ? "border-danger/60" : "border-white/[0.08]",
+            flipCount > 0 && "fv-swap-nudge-down",
           )}
         >
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -227,10 +235,11 @@ export function SwapFormCard({
           <span className="pointer-events-auto flex size-9 items-center justify-center rounded-full border-2 border-background bg-accent shadow-md">
             <button
               type="button"
-              onClick={onFlip}
+              onClick={handleFlipClick}
               title={FLIP_ASSETS_TITLE}
               aria-label={FLIP_ASSETS_TITLE}
-              className="flex size-9 items-center justify-center rounded-full text-primary transition-transform duration-300 hover:rotate-180 active:scale-95"
+              style={{ transform: `rotate(${flipCount * 180}deg)` }}
+              className="flex size-9 items-center justify-center rounded-full text-primary transition-transform duration-300 ease-out active:scale-90"
             >
               <Icon name="sync_alt" size="sm" className="rotate-90" />
             </button>
@@ -238,7 +247,13 @@ export function SwapFormCard({
         </div>
 
         {/* YOU RECEIVE */}
-        <div className="rounded-2xl border border-primary/25 bg-gradient-to-br from-card/85 via-card/80 to-primary/[0.07] p-3.5 transition-colors">
+        <div
+          key={`receive-${flipCount}`}
+          className={cn(
+            "rounded-2xl border border-primary/25 bg-gradient-to-br from-card/85 via-card/80 to-primary/[0.07] p-3.5 transition-colors",
+            flipCount > 0 && "fv-swap-nudge-up",
+          )}
+        >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-mini font-bold uppercase tracking-eyebrow text-primary">
               You Receive
@@ -261,7 +276,7 @@ export function SwapFormCard({
               onChange={onToTickerChange}
             />
             <div className="min-w-0 flex-1 text-right">
-              {isLoadingQuote ? (
+              {isLoadingQuote && !receiveAmount ? (
                 <div className="ml-auto h-7 w-28 animate-pulse rounded-lg bg-white/10" />
               ) : receiveAmount ? (
                 <span
@@ -362,7 +377,8 @@ export function SwapFormCard({
       <Button
         variant={submitVariant}
         size="cta"
-        className="w-full"
+        // The library dims a green gradient under grey text: unreadable, and it holds the reason.
+        className="w-full disabled:bg-accent disabled:bg-none disabled:text-foreground/80 disabled:opacity-100"
         onClick={onSubmit}
         disabled={submitDisabled}
       >

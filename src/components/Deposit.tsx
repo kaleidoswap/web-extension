@@ -1,5 +1,6 @@
 import {
   isFreeRgbReceiveSlot,
+  rgbUtxoFreeSlots,
   waitForRgbReceiveSlot,
 } from "@/lib/transfers/rgb-receive-preparation";
 import { STORAGE_KEYS } from "@/lib/runtime/storage-keys";
@@ -181,8 +182,9 @@ function DepositInner() {
       .listRgbUnspents()
       .then((res) => {
         if (cancelled) return;
-        const free = (res.unspents ?? []).filter(isFreeRgbReceiveSlot);
-        setColorableUtxoCount(free.length);
+        const free = (res.unspents ?? []).filter((u) => isFreeRgbReceiveSlot(u));
+        const totalFreeSlots = free.reduce((sum, u) => sum + rgbUtxoFreeSlots(u), 0);
+        setColorableUtxoCount(totalFreeSlots);
         const out = free[0]?.utxo?.outpoint;
         if (out) {
           const [tx, vout] = out.split(":");
@@ -221,8 +223,14 @@ function DepositInner() {
       live = false;
     };
   }, [colorableUtxoCount, preparingSlots]);
+  // Minimum BTC required to create 1 colorable UTXO (1000 sats) + modest fee.
+  const MIN_BLINDED_SLOT_COST_SATS = 1350;
   const btcConfirming = colorableUtxoCount === 0 && (rgbBtcConfirming || recentSlotPrep);
-  const blindedNeedsBtc = colorableUtxoCount === 0 && rgbBtcSpendable === 0 && !btcConfirming;
+  const blindedNeedsBtc =
+    colorableUtxoCount === 0 &&
+    rgbBtcSpendable !== undefined &&
+    rgbBtcSpendable < MIN_BLINDED_SLOT_COST_SATS &&
+    !btcConfirming;
   useEffect(() => {
     if (blindedNeedsBtc || (!privacyChosen && colorableUtxoCount === 0)) setUsePrivacy(false);
   }, [blindedNeedsBtc, colorableUtxoCount, privacyChosen]);

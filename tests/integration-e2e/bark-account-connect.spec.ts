@@ -19,6 +19,9 @@ import { isIntegrationEnabled, TEST_PASSWORD } from "./helpers/_helpers";
 
 const integrationEnabled = isIntegrationEnabled("BARK_INTEGRATION");
 
+// Never capture traces/screenshots/videos — this spec may use a funded signet mnemonic.
+test.use({ trace: "off", screenshot: "off", video: "off" });
+
 test.describe("Bark (signet) — connecting the account from Settings", () => {
   test.skip(
     !integrationEnabled,

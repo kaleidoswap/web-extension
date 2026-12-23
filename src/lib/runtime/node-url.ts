@@ -10,16 +10,16 @@
 
 /** True for hosts where plaintext HTTP carries no network-path exposure. */
 export function isLoopbackHost(hostOrUrl: string): boolean {
-  const value = hostOrUrl.trim().toLowerCase();
-  const host = value.replace(/^https?:\/\//, "").split("/")[0];
-  return (
-    host === "localhost" ||
-    host.startsWith("localhost:") ||
-    host === "127.0.0.1" ||
-    host.startsWith("127.0.0.1:") ||
-    host === "[::1]" ||
-    host.startsWith("[::1]:")
-  );
+  const trimmed = hostOrUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+    const parsed = new URL(withScheme);
+    const host = parsed.hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -17,6 +17,7 @@ import { cancelConfirmationsForOrigin } from "./confirmations";
 import { enqueueRgbLifecycleOperation } from "./rgb-lifecycle-queue";
 import { cancelPendingRgbSend } from "./rgb-cancel-send";
 import { startRgbPendingSendsAlarm } from "./rgb-pending-sends";
+import { isRgbSendFeeShortfall } from "@/lib/transfers/rgb-send-shortfall";
 import type {
   ProtocolType,
   InvoiceRequest,
@@ -150,17 +151,8 @@ import { attachTransferVerdict, assertNoUnresolvedOutcome } from "@/background/t
 import { rememberOwnSpend } from "@/background/own-spends";
 import { withExclusiveSend } from "@/background/send-exclusivity";
 import { isLiquidPolicyAsset } from "@/lib/wallet/liquid-assets";
+import { sendBtcGuarded } from "@/background/guarded-btc-send";
 import {
-  assertNoUnresolvedBtcOutcome,
-  attachBtcTransferVerdict,
-  isBtcSendGuarded,
-  isMissingTxidError,
-  recoveredSendError,
-  recoverSentTxid,
-  requireBtcHistorySnapshot,
-} from "@/background/btc-send-guard";
-import {
-  assertLiquidDrainMatchesReview,
   assertNoUnresolvedLiquidOutcome,
   attachLiquidTransferVerdict,
   LIQUID_LBTC_SEND_KEY,
@@ -293,21 +285,41 @@ function getRgbAssignmentValue(assignment: unknown): number {
 function summarizeRgbUnspents(raw: unknown, assetId: unknown) {
   const wantedAssetId = typeof assetId === "string" ? assetId : "";
   const unspents = ((raw as { unspents?: unknown[] } | null)?.unspents ?? []) as Array<{
+    utxo?: { colorable?: boolean; btc_amount?: number };
+    pending_blinded?: number;
     rgb_allocations?: Array<{ asset_id?: string | null; assignment?: unknown; settled?: boolean }>;
   }>;
   let totalAllocations = 0;
   let matchingAllocations = 0;
   let matchingSettledAmount = 0;
   let matchingUnsettledAmount = 0;
+  let colorableSats = 0;
+  let colorableInputCount = 0;
+  let freeColorableCount = 0;
 
   for (const unspent of unspents) {
-    for (const allocation of unspent.rgb_allocations ?? []) {
+    const allocations = unspent.rgb_allocations ?? [];
+    const pendingBlinded = unspent.pending_blinded ?? 0;
+    let holdsWantedAsset = false;
+    for (const allocation of allocations) {
       totalAllocations += 1;
       if (allocation.asset_id !== wantedAssetId) continue;
+      holdsWantedAsset = true;
       matchingAllocations += 1;
       const value = getRgbAssignmentValue(allocation.assignment);
       if (allocation.settled) matchingSettledAmount += value;
       else matchingUnsettledAmount += value;
+    }
+    if (unspent.utxo?.colorable) {
+      const isFree = allocations.length === 0 && pendingBlinded === 0;
+      if (isFree) {
+        freeColorableCount += 1;
+        colorableSats += unspent.utxo.btc_amount ?? 0;
+        colorableInputCount += 1;
+      } else if (holdsWantedAsset) {
+        colorableSats += unspent.utxo.btc_amount ?? 0;
+        colorableInputCount += 1;
+      }
     }
   }
 
@@ -317,6 +329,9 @@ function summarizeRgbUnspents(raw: unknown, assetId: unknown) {
     matchingAllocations,
     matchingSettledAmount,
     matchingUnsettledAmount,
+    colorableSats,
+    colorableInputCount,
+    freeColorableCount,
   };
 }
 
@@ -1128,9 +1143,10 @@ export async function handleRouteMessage(params: {
           invoiceSat: record.invoiceAmount,
           satPerUnit: record.assetRate ?? 0,
           ticker: record.pairId.split("/")[0] ?? "asset",
+          partnerFeeBps: record.partnerFeeBps,
         });
       } else {
-        assertLockupWithinBound(record.expectedAmount, record.invoiceAmount);
+        assertLockupWithinBound(record.expectedAmount, record.invoiceAmount, record.partnerFeeBps);
       }
       // And the chain: the account may have moved networks since the swap was
       // created, and the lockup address belongs to the old one.
@@ -1514,81 +1530,11 @@ export async function handleRouteMessage(params: {
         amount: data.amountSat as number,
         feeRate: data.feeRate as number | undefined,
       };
-      if (btcAdapter.protocolName === "LIQUID") {
-        // An L-BTC send has the same one-shot risk as an asset send; its
-        // outcome is judged by the Liquid guard, against the pre-send history.
-        const sendLiquidBtc = btcAdapter.sendBtcOnchain.bind(btcAdapter);
-        // Send-max is an explicit drain in the wdk (fee deducted from what
-        // the recipient gets); a fixed amount is paid with the fee on top.
-        // The route only answers the extension's own pages, and a drain is
-        // bound to the reviewed amount: it goes out only while that is still
-        // the whole balance.
-        const sendMax = data.sendMax === true;
-        return await withExclusiveSend("LIQUID", async () => {
-          await assertNoUnresolvedLiquidOutcome(btcAdapter, LIQUID_LBTC_SEND_KEY);
-          if (sendMax) {
-            await assertLiquidDrainMatchesReview(
-              btcAdapter,
-              sendRequest.address,
-              sendRequest.amount,
-            );
-          }
-          const snapshot = await requireLiquidHistorySnapshot(btcAdapter);
-          try {
-            const sent = await sendLiquidBtc(
-              (sendMax ? { ...sendRequest, sendMax: true } : sendRequest) as typeof sendRequest,
-            );
-            noteLiquidTransactionBroadcast(deps);
-            await rememberOwnSpend(liquidSentTxid(sent));
-            return sent;
-          } catch (error) {
-            await attachLiquidTransferVerdict(
-              btcAdapter,
-              error,
-              LIQUID_LBTC_SEND_KEY,
-              snapshot,
-              sendRequest.amount,
-            );
-            throw error;
-          }
-        });
-      }
-      if (isBtcSendGuarded(btcAdapter.protocolName)) {
-        // An accepted send that came back without a txid is a payment in the
-        // mempool, not a failure to retry: recover the txid from the history
-        // where it shows, and otherwise hold the account until it does.
-        const sendGuardedBtc = btcAdapter.sendBtcOnchain.bind(btcAdapter);
-        return await withExclusiveSend(btcAdapter.protocolName, async () => {
-          await assertNoUnresolvedBtcOutcome(btcAdapter);
-          const snapshot = await requireBtcHistorySnapshot(btcAdapter);
-          try {
-            const sent = await sendGuardedBtc(sendRequest);
-            await rememberOwnSpend((sent as { txid?: string } | null)?.txid);
-            return sent;
-          } catch (error) {
-            if (isMissingTxidError(error)) {
-              const txid = await recoverSentTxid(btcAdapter, snapshot, sendRequest.amount);
-              if (txid) {
-                log.warn(
-                  "[Background] SEND_BTC accepted without a txid; recovered it from history",
-                  {
-                    protocol: btcAdapter.protocolName,
-                    txid,
-                  },
-                );
-                await rememberOwnSpend(txid);
-                // Recovered by matching, not reported by the node: the send
-                // screen keeps the destination blocked and points at the
-                // transaction to verify, never a confirmed payment.
-                throw recoveredSendError(txid);
-              }
-            }
-            await attachBtcTransferVerdict(btcAdapter, error, snapshot, sendRequest.amount);
-            throw error;
-          }
-        });
-      }
-      return await btcAdapter.sendBtcOnchain(sendRequest);
+      return await sendBtcGuarded(btcAdapter, sendRequest, {
+        // The route only answers the extension's own pages.
+        sendMax: data.sendMax === true,
+        onLiquidBroadcast: () => noteLiquidTransactionBroadcast(deps),
+      });
     }
 
     case "SEND_ASSET": {
@@ -1650,100 +1596,142 @@ export async function handleRouteMessage(params: {
             }
           });
         }
-        // An earlier send of this asset with an unresolved outcome blocks a
-        // new one until evidence lifts it.
-        await assertNoUnresolvedOutcome(adapter, data.assetId as string);
-        const isRgbSend = adapter.protocolName === "RGB_L1" || adapter.protocolName === "RGB_LN";
-        try {
-          const sent = await adapter.sendAsset(request);
-          scheduleRgbL1VssBackup(deps.protocolManager);
-          if (isRgbSend) void startRgbPendingSendsAlarm();
-          return sent;
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          // Two RGB_L1 failures are cleared by failing expired/waiting
-          // transfers (releases reserved allocations without spending BTC):
-          // "Insufficient total assignments" (amount locked in unsettled
-          // transfers) and "Insufficient allocations" (no free colorable UTXO
-          // slot). Retry once after cleanup; a second failure propagates.
-          const isInsufficientAssignments = message.includes("Insufficient total assignments");
-          const isNoAllocationSlots = isNoColorableUtxosError(message);
-          // Both are raised in rgb-lib's dry_run begin phase, so they cannot
-          // have broadcast; the classifier gate keeps a widened string match
-          // from widening what gets auto-retried.
-          const classification = classifyTransferError(error);
-          if (
-            adapter.protocolName === "RGB_L1" &&
-            canRetryWithoutCheck(classification) &&
-            (isInsufficientAssignments || isNoAllocationSlots)
-          ) {
-            const maintenanceAdapter = adapter as typeof adapter & {
-              failRgbTransfers?: (params?: {
-                batchTransferIdx?: number | null;
-                noAssetOnly?: boolean;
-              }) => Promise<unknown>;
-            };
-            const cleanupResult = maintenanceAdapter.failRgbTransfers
-              ? await maintenanceAdapter.failRgbTransfers({ noAssetOnly: false }).catch((err) => ({
-                  error: err instanceof Error ? err.message : String(err),
-                }))
-              : { skipped: "failRgbTransfers unavailable" };
-            const afterCleanupUnspents = adapter.listRgbUnspents
-              ? summarizeRgbUnspents(
-                  await adapter.listRgbUnspents().catch(() => null),
-                  data.assetId,
-                )
-              : null;
-            log.warn("[Background] RGB_L1 send failed (recoverable); retrying after cleanup", {
-              reason: isInsufficientAssignments
-                ? "insufficient-assignments"
-                : "no-allocation-slots",
-              assetId: data.assetId,
-              requestedAmount,
-              cleanupResult,
-              preflightUnspents,
-              afterCleanupUnspents,
-            });
-            // failRgbTransfers mutated RGB-L1 state (failed transfers, released
-            // allocation slots), so back up regardless of whether the retry below
-            // succeeds. Debounced, so it coalesces with the post-send backup.
+        const sendAsset = adapter.sendAsset.bind(adapter);
+        return await withExclusiveSend(adapter.protocolName, async () => {
+          // An earlier send of this asset with an unresolved outcome blocks a
+          // new one until evidence lifts it.
+          await assertNoUnresolvedOutcome(adapter, data.assetId as string);
+          const isRgbSend = adapter.protocolName === "RGB_L1" || adapter.protocolName === "RGB_LN";
+          try {
+            const sent = await sendAsset(request);
             scheduleRgbL1VssBackup(deps.protocolManager);
-            try {
-              const sent = await adapter.sendAsset(request);
-              scheduleRgbL1VssBackup(deps.protocolManager);
-              void startRgbPendingSendsAlarm();
-              return sent;
-            } catch (retryError) {
-              const retryMessage =
-                retryError instanceof Error ? retryError.message : String(retryError);
-              const diagnostic = {
-                protocol: adapter.protocolName,
+            if (isRgbSend) void startRgbPendingSendsAlarm();
+            return sent;
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            // Two RGB_L1 failures are cleared by failing expired/waiting
+            // transfers (releases reserved allocations without spending BTC):
+            // "Insufficient total assignments" (amount locked in unsettled
+            // transfers) and "Insufficient allocations" (no free colorable UTXO
+            // slot). Retry once after cleanup; a second failure propagates.
+            const isInsufficientAssignments = message.includes("Insufficient total assignments");
+            const isNoAllocationSlots = isNoColorableUtxosError(message);
+            const feeRateNum = Number(data.feeRate ?? 1);
+            const witnessSat = Number(
+              (data.witnessData as { amount_sat?: number; amountSat?: number } | undefined)
+                ?.amount_sat ??
+                (data.witnessData as { amount_sat?: number; amountSat?: number } | undefined)
+                  ?.amountSat ??
+                0,
+            );
+            const feeShortfallCheck =
+              isNoAllocationSlots && preflightUnspents
+                ? isRgbSendFeeShortfall({
+                    colorableSats: preflightUnspents.colorableSats,
+                    inputCount: preflightUnspents.colorableInputCount,
+                    feeRate: feeRateNum,
+                    witnessAmountSat: witnessSat,
+                    freeColorableCount: preflightUnspents.freeColorableCount,
+                    isFullBalanceSend:
+                      requestedAmount > 0 &&
+                      preflightUnspents.matchingSettledAmount > 0 &&
+                      requestedAmount >= preflightUnspents.matchingSettledAmount,
+                  })
+                : null;
+            if (feeShortfallCheck?.isFeeShortfall) {
+              log.warn(
+                "[Background] RGB_L1 send failed due to fee shortfall; skipping cleanup and retry",
+                {
+                  assetId: data.assetId,
+                  requestedAmount,
+                  feeRate: feeRateNum,
+                  colorableSats: preflightUnspents?.colorableSats,
+                  estimatedRequiredSats: feeShortfallCheck.estimatedRequiredSats,
+                  shortfallSats: feeShortfallCheck.shortfallSats,
+                  preflightUnspents,
+                },
+              );
+              throw error;
+            }
+            // Both are raised in rgb-lib's dry_run begin phase, so they cannot
+            // have broadcast; the classifier gate keeps a widened string match
+            // from widening what gets auto-retried.
+            const classification = classifyTransferError(error);
+            if (
+              adapter.protocolName === "RGB_L1" &&
+              canRetryWithoutCheck(classification) &&
+              (isInsufficientAssignments || isNoAllocationSlots)
+            ) {
+              const maintenanceAdapter = adapter as typeof adapter & {
+                failRgbTransfers?: (params?: {
+                  batchTransferIdx?: number | null;
+                  noAssetOnly?: boolean;
+                }) => Promise<unknown>;
+              };
+              const cleanupResult = maintenanceAdapter.failRgbTransfers
+                ? await maintenanceAdapter
+                    .failRgbTransfers({ noAssetOnly: false })
+                    .catch((err) => ({
+                      error: err instanceof Error ? err.message : String(err),
+                    }))
+                : { skipped: "failRgbTransfers unavailable" };
+              const afterCleanupUnspents = adapter.listRgbUnspents
+                ? summarizeRgbUnspents(
+                    await adapter.listRgbUnspents().catch(() => null),
+                    data.assetId,
+                  )
+                : null;
+              log.warn("[Background] RGB_L1 send failed (recoverable); retrying after cleanup", {
+                reason: isInsufficientAssignments
+                  ? "insufficient-assignments"
+                  : "no-allocation-slots",
                 assetId: data.assetId,
                 requestedAmount,
-                minConfirmations: data.minConfirmations,
-                feeRate: data.feeRate,
+                cleanupResult,
                 preflightUnspents,
                 afterCleanupUnspents,
-                cleanupResult,
-              };
-              const diagnosticError = new Error(
-                `${retryMessage}\nRGB-L1 diagnostics: ${JSON.stringify(diagnostic)}`,
-              );
-              (diagnosticError as Error & { data?: unknown }).data = diagnostic;
-              // The retry is the attempt that can get past sendEnd, so its
-              // failure needs the same evidence-backed verdict as the first.
-              await attachTransferVerdict(adapter, diagnosticError, data.assetId as string);
-              throw diagnosticError;
+              });
+              // failRgbTransfers mutated RGB-L1 state (failed transfers, released
+              // allocation slots), so back up regardless of whether the retry below
+              // succeeds. Debounced, so it coalesces with the post-send backup.
+              scheduleRgbL1VssBackup(deps.protocolManager);
+              try {
+                const sent = await sendAsset(request);
+                scheduleRgbL1VssBackup(deps.protocolManager);
+                void startRgbPendingSendsAlarm();
+                return sent;
+              } catch (retryError) {
+                const retryMessage =
+                  retryError instanceof Error ? retryError.message : String(retryError);
+                const diagnostic = {
+                  protocol: adapter.protocolName,
+                  assetId: data.assetId,
+                  requestedAmount,
+                  minConfirmations: data.minConfirmations,
+                  feeRate: data.feeRate,
+                  preflightUnspents,
+                  afterCleanupUnspents,
+                  cleanupResult,
+                };
+                const diagnosticError = new Error(
+                  `${retryMessage}\nRGB-L1 diagnostics: ${JSON.stringify(diagnostic)}`,
+                );
+                (diagnosticError as Error & { data?: unknown }).data = diagnostic;
+                // The retry is the attempt that can get past sendEnd, so its
+                // failure needs the same evidence-backed verdict as the first.
+                await attachTransferVerdict(adapter, diagnosticError, data.assetId as string);
+                throw diagnosticError;
+              }
             }
-          }
 
-          // Not a verified pre-broadcast failure — attach the evidence-backed
-          // verdict. The helper only reads listTransfers; refreshTransfers
-          // would broadcast a WaitingCounterparty transfer, turning a
-          // diagnostic read into a send.
-          await attachTransferVerdict(adapter, error, data.assetId as string);
-          throw error;
-        }
+            // Not a verified pre-broadcast failure — attach the evidence-backed
+            // verdict. The helper only reads listTransfers; refreshTransfers
+            // would broadcast a WaitingCounterparty transfer, turning a
+            // diagnostic read into a send.
+            await attachTransferVerdict(adapter, error, data.assetId as string);
+            throw error;
+          }
+        });
       }
       throw new CapabilityError(
         "Asset send not supported by active protocol",

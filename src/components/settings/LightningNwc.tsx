@@ -66,7 +66,7 @@ export function LightningNwc() {
   const [hasLndInputs, setHasLndInputs] = useState(false);
   const nwcUriRef = useRef<HTMLInputElement | null>(null);
   const lndUrlRef = useRef<HTMLInputElement | null>(null);
-  const lndMacaroonRef = useRef<HTMLTextAreaElement | null>(null);
+  const lndMacaroonRef = useRef<HTMLInputElement | null>(null);
   // "Connect new Lightning node" — an unconfigured node type's connect form
   // only shows once the user has explicitly opted into it here, rather than
   // every not-yet-configured type sitting expanded on the screen at once.
@@ -454,9 +454,9 @@ export function LightningNwc() {
                     onInput={syncLndReady}
                   />
                   <Label htmlFor="lightning-lnd-macaroon">Restricted macaroon</Label>
-                  <textarea
+                  <Input
                     id="lightning-lnd-macaroon"
-                    className="min-h-24 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                    type="password"
                     autoComplete="off"
                     spellCheck={false}
                     placeholder="hex macaroon"

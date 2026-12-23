@@ -200,8 +200,25 @@ export async function getPhoneCompanion(): Promise<PhoneCompanion> {
   return { status: "pairing", invitation: invitation(pair), expiresAt: pair.expires * 1000 };
 }
 
+const PENDING_TOMBSTONE = "phoneCompanionPendingPayment";
+
+interface PendingPaymentTombstone {
+  digest: string;
+  origin?: string;
+  expires: number;
+}
+
 export async function disconnectPhoneCompanion(): Promise<void> {
   await withWalletSetupLock(async () => {
+    const pair = await readPair();
+    if (pair?.payment?.status === "pending" && pair.payment.expires > now()) {
+      const tombstone: PendingPaymentTombstone = {
+        digest: pair.payment.digest,
+        origin: pair.payment.origin,
+        expires: pair.payment.expires,
+      };
+      await chrome.storage.local.set({ [PENDING_TOMBSTONE]: tombstone });
+    }
     await chrome.storage.local.remove(RECORD);
     await deleteKey(KEY_ID);
   });
@@ -252,6 +269,14 @@ export async function payPhoneInvoice(
       throw new Error("Pair Rate first.");
     if (origin && !pair.grants?.[origin]?.send)
       throw new Error("Website may not request payments.");
+    const tombstoneStored = await chrome.storage.local.get([PENDING_TOMBSTONE]);
+    const tombstone = tombstoneStored[PENDING_TOMBSTONE] as PendingPaymentTombstone | undefined;
+    if (tombstone && typeof tombstone.expires === "number") {
+      if (tombstone.expires > now()) {
+        throw new Error("Check the pending payment in Rate first.");
+      }
+      await chrome.storage.local.remove(PENDING_TOMBSTONE);
+    }
     const previous = pair.payment;
     if (
       previous?.status === "pending" ||

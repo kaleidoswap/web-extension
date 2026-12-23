@@ -79,7 +79,7 @@ export function RgbLocalBackupControls({
 
   const [vssEnabled, setVssEnabled] = useState<boolean | null>(null);
   const [info, setInfo] = useState<VssBackupInfo | null>(null);
-  const [loadingInfo, setLoadingInfo] = useState(false);
+  const [loadingInfo, setLoadingInfo] = useState(true);
   const [busy, setBusy] = useState<
     null | "toggle" | "server" | "backup" | "restore" | "export" | "import"
   >(null);
@@ -145,7 +145,7 @@ export function RgbLocalBackupControls({
     const request = ++infoRequest.current;
     if (!connected || !vssEnabled) {
       setInfo(null);
-      setLoadingInfo(false);
+      if (vssEnabled !== null) setLoadingInfo(false);
       return;
     }
     setLoadingInfo(true);
@@ -174,6 +174,7 @@ export function RgbLocalBackupControls({
       if ((saved || "") !== savedServer) {
         invalidateInfo();
         setInfo(null);
+        setLoadingInfo(true);
       }
       setSavedServer(saved || "");
       setServerUrl(saved || "");
@@ -197,6 +198,7 @@ export function RgbLocalBackupControls({
     try {
       await backgroundApi.setRgbL1VssEnabled(next);
       setVssEnabled(next);
+      if (next) setLoadingInfo(true);
       toast({
         title: next ? "Cloud backup enabled" : "Cloud backup disabled",
         description: next
@@ -679,6 +681,7 @@ export function RgbLocalBackupControls({
               !vssEnabled ||
               busy !== null ||
               backingUp ||
+              (connected && loadingInfo) ||
               (info != null && !info.backupExists)
             }
           >

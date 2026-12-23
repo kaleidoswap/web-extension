@@ -47,6 +47,7 @@ import {
   lightningFeeCapSats,
   reserveLightningSpend,
 } from "@/background/site-lightning-payment";
+import { withExclusiveSend } from "@/background/send-exclusivity";
 import { attachTransferVerdict, assertNoUnresolvedOutcome } from "@/background/transfer-verdict";
 import { findRecentZapRequest } from "@/protocols/nostr/zap-context";
 import type { NodeInfo, ProtocolType } from "@/protocols/types/base";
@@ -59,6 +60,7 @@ import {
   requestLnurlWithdraw,
   resolveLnurlChannel,
   requestLnurlChannel,
+  assertPublicLnurlHost,
   decodeLnurlBech32,
   normalizeLnurlInput,
 } from "@/lib/transfers/lnurl";
@@ -1311,6 +1313,7 @@ export function createBackgroundMessageHandlers(params: {
               origin,
             });
           }
+          await assertPublicLnurlHost(decoded);
           const peek = await fetch(decoded, { redirect: "error", credentials: "omit" });
           const peekData = await peek.json().catch(() => ({}));
           switch (peekData.tag) {
@@ -2181,7 +2184,7 @@ export function createBackgroundMessageHandlers(params: {
             },
           });
           if (!confirmed) throw new Error("Asset issuance cancelled by user");
-          const result = await issueRgbCollectible(rgbAdapter, issue);
+          const result = await runWithAuthority(() => issueRgbCollectible(rgbAdapter, issue));
           scheduleRgbL1VssBackup(protocolManager);
           return result;
         }
@@ -2324,34 +2327,48 @@ export function createBackgroundMessageHandlers(params: {
 
         await assertRgbTransportHostPermissions(transportEndpoints);
 
+        let dispatched = false;
         try {
-          const sent = await runWithAuthority(() =>
-            rgbSendAdapter.sendAsset!({
-              assetId,
-              amount: sendAmount,
-              assignment,
-              recipientId,
-              invoice,
-              donation: params?.donation as boolean | undefined,
-              feeRate,
-              transportEndpoints,
-              witness_data: witnessData,
-            }),
-          );
-          scheduleRgbL1VssBackup(protocolManager);
-          return sent;
+          return await withExclusiveSend(rgbSendAdapter.protocolName, async () => {
+            // Again: another send may have ended while the user was deciding.
+            await assertNoUnresolvedOutcome(rgbSendAdapter, assetId);
+            dispatched = true;
+            try {
+              const sent = await runWithAuthority(() =>
+                rgbSendAdapter.sendAsset!({
+                  assetId,
+                  amount: sendAmount,
+                  assignment,
+                  recipientId,
+                  invoice,
+                  donation: params?.donation as boolean | undefined,
+                  feeRate,
+                  transportEndpoints,
+                  witness_data: witnessData,
+                }),
+              );
+              scheduleRgbL1VssBackup(protocolManager);
+              return sent;
+            } catch (err) {
+              if (err instanceof DappAuthorityChangedError) {
+                if (reservation.reserved)
+                  await releaseSpend(origin, assetId, sendAmount, reservation);
+                throw err;
+              }
+              const verdict = await attachTransferVerdict(rgbSendAdapter, err, assetId);
+              // Refund the allowance only when evidence says nothing can be on the
+              // wire — an ambiguous failure must not re-fund a retrying dApp.
+              if (reservation.reserved && verdict.decision.allowsResend) {
+                await releaseSpend(origin, assetId, sendAmount, reservation);
+              }
+              throw withNoAvailableUtxosCode(err);
+            }
+          });
         } catch (err) {
-          if (err instanceof DappAuthorityChangedError) {
-            if (reservation.reserved) await releaseSpend(origin, assetId, sendAmount, reservation);
-            throw err;
-          }
-          const verdict = await attachTransferVerdict(rgbSendAdapter, err, assetId);
-          // Refund the allowance only when evidence says nothing can be on the
-          // wire — an ambiguous failure must not re-fund a retrying dApp.
-          if (reservation.reserved && verdict.decision.allowsResend) {
+          if (!dispatched && reservation.reserved) {
             await releaseSpend(origin, assetId, sendAmount, reservation);
           }
-          throw withNoAvailableUtxosCode(err);
+          throw err;
         }
       }
 
@@ -2918,30 +2935,32 @@ export function createBackgroundMessageHandlers(params: {
         }
 
         const invoiceAssetId = invoiceDetails.asset_id as string | undefined;
-        await assertNoUnresolvedOutcome(rgbPayAdapter, invoiceAssetId);
         await assertRgbTransportHostPermissions(transportEndpoints);
-        try {
-          const sent = await runWithAuthority(() =>
-            rgbPayAdapter.sendAsset!({
-              assetId: invoiceDetails.asset_id as string,
-              amount: sendAmount,
-              recipientId: invoiceDetails.recipient_id as string,
-              invoice: params.invoice as string,
-              // Rebuilt from the approved figure so the adapter cannot re-derive a
-              // different one from a raw assignment shape.
-              assignment: { type: "Fungible", value: sendAmount },
-              transportEndpoints,
-              feeRate,
-            }),
-          );
-          scheduleRgbL1VssBackup(protocolManager);
-          return sent;
-        } catch (err) {
-          if (err instanceof DappAuthorityChangedError) throw err;
-          // The dApp gets the same evidence-backed verdict as the popup.
-          await attachTransferVerdict(rgbPayAdapter, err, invoiceAssetId);
-          throw withNoAvailableUtxosCode(err);
-        }
+        return await withExclusiveSend(rgbPayAdapter.protocolName, async () => {
+          await assertNoUnresolvedOutcome(rgbPayAdapter, invoiceAssetId);
+          try {
+            const sent = await runWithAuthority(() =>
+              rgbPayAdapter.sendAsset!({
+                assetId: invoiceDetails.asset_id as string,
+                amount: sendAmount,
+                recipientId: invoiceDetails.recipient_id as string,
+                invoice: params.invoice as string,
+                // Rebuilt from the approved figure so the adapter cannot re-derive a
+                // different one from a raw assignment shape.
+                assignment: { type: "Fungible", value: sendAmount },
+                transportEndpoints,
+                feeRate,
+              }),
+            );
+            scheduleRgbL1VssBackup(protocolManager);
+            return sent;
+          } catch (err) {
+            if (err instanceof DappAuthorityChangedError) throw err;
+            // The dApp gets the same evidence-backed verdict as the popup.
+            await attachTransferVerdict(rgbPayAdapter, err, invoiceAssetId);
+            throw withNoAvailableUtxosCode(err);
+          }
+        });
       }
 
       case "GET_NETWORK_INFO": {

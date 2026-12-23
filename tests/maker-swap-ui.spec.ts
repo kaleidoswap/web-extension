@@ -486,6 +486,27 @@ async function openSendWithMaker(context: BrowserContext, extensionId: string) {
   return page;
 }
 
+test("names the minimum next to a too low amount and fills it in", async ({
+  context,
+  extensionId,
+}) => {
+  const page = await openMakerSwap(context, extensionId);
+  await page.setViewportSize({ width: 400, height: 800 });
+  await chooseSwapNetwork(page, "Mutinynet");
+
+  const input = page.locator('[data-testid="swap-input-step"][data-swap-venue="maker"]');
+  await expect(input).toBeVisible({ timeout: 15_000 });
+  const amount = input.locator('input[placeholder="0"]');
+  await amount.fill("1000");
+  // The 25,000 sat minimum plus the maker's fees: 0.5% and 180 sat.
+  await expect(input.getByText("The minimum for this swap is 25,305 sat.")).toBeVisible();
+  await expect(input.getByRole("button", { name: /Amount too low/ })).toBeDisabled();
+
+  await input.getByRole("button", { name: "Use minimum" }).click();
+  await expect(amount).toHaveValue("25,305");
+  await expect(input.getByRole("button", { name: /Review/ }).last()).toBeEnabled();
+});
+
 test("pays a Lightning invoice from Bitcoin through a swap", async ({ context, extensionId }) => {
   const page = await openSendWithMaker(context, extensionId);
   await page.getByTestId("dashboard-action-withdraw").click();

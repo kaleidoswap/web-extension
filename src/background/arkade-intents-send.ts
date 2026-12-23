@@ -18,6 +18,10 @@
 import { decodeInvoice } from "@getalby/lightning-tools";
 import { arkadeClientManager } from "@kaleidoswap/wallet-engine/adapters/arkade";
 import { requireArkadeIntentsVenue, type IntentsWallet } from "./arkade-intents-session";
+import {
+  clearArkadeIntentsFundingAttempted,
+  markArkadeIntentsFundingAttempted,
+} from "./arkade-intents-swaps";
 import { log } from "@/lib/log";
 import { prepareWithSolvers, type QuotingSolver } from "@/background/arkade-intents";
 
@@ -159,6 +163,11 @@ export async function fundArkadeIntentsSend(
   // send therefore needs a fresh quote.
   pendingFunding.delete(rfqId);
 
+  // Mark funding attempted BEFORE broadcasting so an error or worker eviction
+  // mid-send never lets outcome checks treat the still-`prepared` record as
+  // safely failed and issue a second lockup.
+  await markArkadeIntentsFundingAttempted(rfqId);
+
   const venue = requireArkadeIntentsVenue(wallet);
   const fundingTxid = await wallet.send({
     address: pending.address,
@@ -170,6 +179,7 @@ export async function fundArkadeIntentsSend(
   // must not surface as a failed payment to a user whose sats already moved.
   try {
     await venue.notifyFunded(rfqId, fundingTxid);
+    await clearArkadeIntentsFundingAttempted(rfqId);
   } catch (error) {
     log.warn("[ArkadeIntents] notifyFunded failed after a successful fund:", error);
   }

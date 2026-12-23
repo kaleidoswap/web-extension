@@ -17,6 +17,7 @@ import {
   Label,
   PageHeader,
   ScrollArea,
+  cn,
   useToast,
 } from "kaleido-ui";
 import { confirmAction } from "@/lib/confirm-action";
@@ -42,6 +43,7 @@ export function NostrAccount() {
 
   const nostrPrivateKeyNsec = nostrPrivateKey ? formatNostrPrivateKeyAsNsec(nostrPrivateKey) : null;
   const isImported = identitySource === "imported";
+  const sourcePending = identitySource === null && "invisible";
 
   const copyToClipboard = async (text: string, label: string) => {
     try {
@@ -193,7 +195,12 @@ export function NostrAccount() {
                   <img src="/icons/nostr-icon.svg" alt="Nostr" className="size-8 object-contain" />
                 </div>
                 <h2 className="text-xl font-bold mb-2">Nostr Identity</h2>
-                <p className="text-muted-foreground text-sm text-center max-w-xs">
+                <p
+                  className={cn(
+                    "text-muted-foreground text-sm text-center max-w-xs",
+                    sourcePending,
+                  )}
+                >
                   {isImported
                     ? "Using a Nostr key you imported — independent of your recovery phrase."
                     : "Derived from your recovery phrase, so it's covered by the same backup."}
@@ -284,7 +291,7 @@ export function NostrAccount() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-4 rounded-xl bg-card ">
                   <p className="text-xs text-muted-foreground mb-1">Source</p>
-                  <p className="text-sm font-bold text-white">
+                  <p className={cn("text-sm font-bold text-white", sourcePending)}>
                     {isImported ? "Imported" : "Derived"}
                   </p>
                 </div>
@@ -295,7 +302,7 @@ export function NostrAccount() {
               </div>
 
               {/* Import / Replace identity */}
-              <div className="space-y-3">
+              <div className={cn("space-y-3", sourcePending)}>
                 <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider px-1">
                   {isImported ? "Replace imported key" : "Use your own Nostr key"}
                 </h3>

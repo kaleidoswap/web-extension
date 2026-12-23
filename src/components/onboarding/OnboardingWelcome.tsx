@@ -56,11 +56,11 @@ export function OnboardingWelcome({ onCreateNew, onImport }: OnboardingWelcomePr
           </p>
         </div>
 
-        <div className="flex items-center justify-center animate-in fade-in zoom-in duration-1000 delay-200">
+        <div className="flex items-center justify-center animate-in fade-in zoom-in duration-1000 delay-200 fill-mode-both">
           <MobileHeroAnimation size={heroSize} />
         </div>
 
-        <div className="w-full max-w-sm flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-300">
+        <div className="w-full max-w-sm flex flex-col gap-3 animate-in fade-in slide-in-from-bottom-4 duration-700 delay-300 fill-mode-both">
           <Button
             variant="cta"
             size="cta-lg"

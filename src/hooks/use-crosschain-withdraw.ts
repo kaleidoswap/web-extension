@@ -659,6 +659,23 @@ export function useCrossChainWithdraw({
         );
       }
 
+      // Refuse to pay an already-expired quote (or one with an invalid expiry
+      // timestamp) or a quote requiring a deposit memo that Spark sends omit.
+      const expiresAtMs = new Date(createdQuote.expiresAt).getTime();
+      const priceValidUntilMs = createdQuote.priceValidUntil
+        ? new Date(createdQuote.priceValidUntil).getTime()
+        : null;
+      const effectiveDeadlineMs =
+        priceValidUntilMs !== null && Number.isFinite(priceValidUntilMs)
+          ? Math.min(expiresAtMs, priceValidUntilMs)
+          : expiresAtMs;
+      if (!Number.isFinite(effectiveDeadlineMs) || effectiveDeadlineMs <= Date.now()) {
+        throw new Error("Quote expired before payment was sent. Please request a fresh quote.");
+      }
+      if (createdQuote.depositMemo && createdQuote.depositMemo.trim().length > 0) {
+        throw new Error("This withdrawal route requires a deposit memo, which is not supported.");
+      }
+
       // Pay the quote's Spark deposit address from our own Spark wallet.
       let sparkTxHash = "";
       if (sourceKey === "USDB") {

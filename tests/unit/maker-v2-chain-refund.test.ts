@@ -93,6 +93,7 @@ const net = {
   btcTip: 1_500,
   spentBy: null as string | null,
   claimOnChain: false,
+  claimLookupFails: false,
   feeRate: 3,
 };
 
@@ -119,6 +120,7 @@ vi.stubGlobal(
       );
     }
     if (path === `/tx/${CLAIM_TXID}/status`) {
+      if (net.claimLookupFails) return new Response("busy", { status: 503 });
       return net.claimOnChain
         ? Response.json({ confirmed: false })
         : new Response("not found", { status: 404 });
@@ -204,6 +206,7 @@ beforeEach(() => {
   net.btcTip = 1_500;
   net.spentBy = null;
   net.claimOnChain = false;
+  net.claimLookupFails = false;
   net.feeRate = 3;
 });
 
@@ -237,7 +240,7 @@ describe("refundable-state detection", () => {
     expect(isSubmarineRefundable(lost)).toBe(true);
   });
 
-  it("is not refundable once settled, refunding, taken, unfunded, live or an L-USDT lockup", () => {
+  it("is not refundable once settled, refunding, taken, unfunded, live or an L-BTC lockup", () => {
     expect(isChainRefundAwaitingUser(storedRecord({ claimConfirmedAt: 9 }))).toBe(false);
     expect(isChainRefundAwaitingUser(storedRecord({ refundTxid: REFUND_TXID }))).toBe(false);
     expect(isChainRefundAwaitingUser(storedRecord({ refundConfirmedAt: 9 }))).toBe(false);
@@ -250,7 +253,14 @@ describe("refundable-state detection", () => {
     expect(
       isChainRefundAwaitingUser(storedRecord({ status: "transaction.server.confirmed" })),
     ).toBe(false);
-    expect(isChainRefundAwaitingUser(storedRecord({ pairId: "L-USDT/BTC" }))).toBe(false);
+    expect(isChainRefundAwaitingUser(storedRecord({ pairId: "L-BTC/BTC" }))).toBe(false);
+  });
+
+  it("keeps an L-USDT lockup watched and refundable after the maker took its own back", () => {
+    const record = storedRecord({ pairId: "L-USDT/BTC" });
+    expect(isChainRefundAwaitingUser(record)).toBe(true);
+    expect(isChainActive(record)).toBe(true);
+    expect(isSubmarineRefundable(record)).toBe(true);
   });
 
   it("shows the block the refund leaf opens at once the maker refused to co-sign", async () => {
@@ -413,5 +423,30 @@ describe("refund request building", () => {
     expect(reviewedFeeRate(2, 4)).toBe(2);
     expect(reviewedFeeRate(9, undefined)).toBe(9);
     expect(reviewedFeeRate(9, 0.1)).toBe(1.5);
+  });
+});
+
+describe("an approved refund behind a dead claim", () => {
+  it("is resumed by the watcher without asking again", async () => {
+    await seed(storedRecord({ claimTxid: CLAIM_TXID, refundApprovedAt: 5 }));
+    await handleMakerV2WatchAlarm(deps());
+    expect(sdk.broadcasts).toEqual([REFUND_TXID]);
+  });
+
+  it("is not built when the chain cannot say whether the claim is out", async () => {
+    net.claimLookupFails = true;
+    await seed(storedRecord({ claimTxid: CLAIM_TXID, refundApprovedAt: 5 }));
+    await handleMakerV2WatchAlarm(deps());
+    await expect(refundMakerV2Swap(ID, deps(), undefined, { userConfirmed: true })).rejects.toThrow(
+      /503/,
+    );
+    expect(sdk.broadcasts).toEqual([]);
+  });
+
+  it("is not built while the claim is on chain", async () => {
+    net.claimOnChain = true;
+    await seed(storedRecord({ claimTxid: CLAIM_TXID, refundApprovedAt: 5 }));
+    await handleMakerV2WatchAlarm(deps());
+    expect(sdk.broadcasts).toEqual([]);
   });
 });

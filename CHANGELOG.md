@@ -22,6 +22,47 @@ instructions on verifying a release archive.
 
 ## [Unreleased]
 
+## [1.0.4] — 2026-12-22
+
+### Added
+
+- **What's new** — after an update the wallet shows a short summary of the
+  changes, once. Settings → About shows it again.
+- **Partner fee** — the swap review shows the partner fee included in the price.
+
+### Fixed
+
+- **Swap limits** — an amount outside the limits shows the minimum or maximum
+  next to the amount, with a button to use it. The disabled swap button is
+  readable.
+- **BTC on Liquid** — shows the bitcoin icon with a Liquid badge.
+- **USDT on Liquid** — shows the USDT icon with a Liquid badge in swaps.
+- **Spark tokens** — paying a Spark invoice stops before sending if its token
+  or amount differs from the one you confirmed.
+- **Lightning on Arkade** — payments and receives stop when the quoted amount
+  differs from the requested one.
+- **Arkade payments** — completed payments no longer stay pending, and a
+  withdrawal still in progress shows as pending.
+- **Swap refunds** — a USDT deposit on Liquid can be refunded after the maker
+  takes back its side of the swap. The refund opens at the timeout block.
+- **Swap refunds** — a Bitcoin or Liquid deposit the maker reports as claimed is
+  followed until the chain confirms it. If it is still there after the timeout,
+  the wallet refunds it.
+- **Swap refunds** — a refund you approved resumes on its own after a claim that
+  can no longer confirm.
+- **Sends from websites** — on-chain bitcoin sends requested by a site follow the
+  same rule as your own: a new one waits while an earlier one is unclear.
+- **RGB sends** — one send at a time per account. A transfer list the wallet
+  cannot read no longer counts as proof that nothing was sent.
+- **USDT on RGB** — swap routes for a different USDT contract are hidden.
+- **Test funds** — the test funds card no longer comes back once the wallet has
+  claimed.
+
+### Changed
+
+- **Dashboard filters** — the network filters are hidden again until you tap the
+  filter button next to *Your Assets*.
+
 ## [1.0.3] — 2026-12-21
 
 ### Added

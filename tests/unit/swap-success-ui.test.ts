@@ -42,8 +42,7 @@ describe("Swap completion UI", () => {
 
     expect(markup).toMatch(/<button[^>]*><svg[\s\S]*?Swap Again<\/button>/);
     expect(markup).toMatch(/<button[^>]*><svg[\s\S]*?Back to Wallet<\/button>/);
-    // The success mark sits on a primary tint; its exact strength is kaleido-ui's.
-    expect(markup).toMatch(/rounded-full bg-primary\/[^\s"]+/);
+    expect(markup).toContain("Swap Complete!");
   });
 
   it("removes scrolling and bottom navigation only from the completed screen", () => {

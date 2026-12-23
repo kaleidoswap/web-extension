@@ -54,6 +54,8 @@ function rgbActivityLabel(phase: RgbTransferPhase | null, kind: string): string 
 export interface UseActivityData {
   items: ActivityItem[];
   isLoading: boolean;
+  /** The first load has painted but some sources have not answered yet. */
+  isSettling: boolean;
   isRefreshing: boolean;
   loadError: string | null;
   loadWarning: string | null;
@@ -604,12 +606,20 @@ export function useActivityData(): UseActivityData {
 
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // True from the first paint until every source has answered: the list on
+  // screen is still filling in, so an empty tab is not yet an empty tab.
+  const [isSettling, setIsSettling] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const loadRun = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadWarning, setLoadWarning] = useState<string | null>(null);
 
   const loadActivity = useCallback(
     async (progressive = false) => {
+      // A newer load owns the list. An older one that is still in flight must
+      // not publish over it.
+      const run = ++loadRun.current;
+      const superseded = () => run !== loadRun.current;
       const allItems: ActivityItem[] = [];
       const errors: string[] = [];
       let lightningNwcHistoryComplete = true;
@@ -690,8 +700,17 @@ export function useActivityData(): UseActivityData {
       // momentarily shrinks to a single source and back.
       let painted = false;
       const commit = (final = false) => {
-        if (!progressive && !final) return;
-        const sorted = sortActivityNewestFirst(allItems);
+        if (superseded() || (!progressive && !final)) return;
+        // A swap's legs also arrive as plain sends and receives. Drop the ones
+        // the swaps known so far already stand for, so they never show as rows
+        // of their own only to vanish on the final pass.
+        const visible = final ? allItems : [...allItems];
+        if (!final) {
+          removeFlashnetCoveredLegs(visible, flashnetCoveredTransferIds);
+          removeArkadeIntentsCoveredLegs(visible, arkadeIntentsSwaps);
+          removeMakerSwapCoveredLegs(visible, makerSwaps);
+        }
+        const sorted = sortActivityNewestFirst(visible);
         setItems(sorted);
         if (!painted && (sorted.length > 0 || final)) {
           painted = true;
@@ -1087,6 +1106,8 @@ export function useActivityData(): UseActivityData {
         })(),
       ]);
 
+      if (superseded()) return;
+
       // Every other source has resolved by now, so the Spark legs an Orchestra
       // order also produced are already in allItems: drop them, the order row
       // stands for both.
@@ -1113,8 +1134,17 @@ export function useActivityData(): UseActivityData {
 
   useEffect(() => {
     setIsLoading(true);
+    setIsSettling(true);
+    let replaced = false;
     // Progressive: reveal fast sources immediately, let slow ones fill in.
-    loadActivity(true).finally(() => setIsLoading(false));
+    loadActivity(true).finally(() => {
+      if (replaced) return;
+      setIsLoading(false);
+      setIsSettling(false);
+    });
+    return () => {
+      replaced = true;
+    };
   }, [loadActivity]);
 
   const refresh = useCallback(async () => {
@@ -1132,5 +1162,5 @@ export function useActivityData(): UseActivityData {
     }
   }, [loadActivity, loadAssets]);
 
-  return { items, isLoading, isRefreshing, loadError, loadWarning, refresh };
+  return { items, isLoading, isSettling, isRefreshing, loadError, loadWarning, refresh };
 }

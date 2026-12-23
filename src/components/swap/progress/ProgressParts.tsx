@@ -90,11 +90,11 @@ export function ConfirmMeter({
   detail: string;
   asset?: AssetMark;
 }) {
-  const segments = Math.max(1, needed);
+  const segments = Math.min(12, Math.max(1, Number.isFinite(needed) ? Math.floor(needed) : 1));
   const circumference = 2 * Math.PI * 24;
   const gap = segments > 1 ? 6 : 0;
   const arc = circumference / segments - gap;
-  const shown = Math.min(count, needed);
+  const shown = Math.min(Math.max(0, Number.isFinite(count) ? count : 0), segments);
 
   return (
     <div
@@ -226,14 +226,16 @@ export function EventLog({ events }: { events: ProgressEvent[] }) {
                 )}
               </p>
             )}
-            {event.at && (
-              <time
-                dateTime={new Date(event.at).toISOString()}
-                className="mt-1 block text-xs tabular-nums text-white/75"
-              >
-                {clockTime(event.at)}
-              </time>
-            )}
+            {typeof event.at === "number" &&
+              Number.isFinite(event.at) &&
+              !Number.isNaN(new Date(event.at).getTime()) && (
+                <time
+                  dateTime={new Date(event.at).toISOString()}
+                  className="mt-1 block text-xs tabular-nums text-white/75"
+                >
+                  {clockTime(event.at)}
+                </time>
+              )}
           </div>
         </li>
       ))}

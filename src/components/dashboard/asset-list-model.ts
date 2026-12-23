@@ -216,7 +216,7 @@ export function buildDashboardAssetItems(args: DashboardAssetListArgs): WalletAs
         ? "Loading..."
         : formatBtcAmountOnly(networkFilter === "all" ? btcTotal : btcAmt),
       networks: getBtcNetworks(),
-      balanceVisible: balanceVisible && !isSelectedBtcLoading,
+      balanceVisible: balanceVisible || isSelectedBtcLoading,
       accentColor: colors.network.bitcoin,
       status: !isSelectedBtcLoading && hasPendingBtc ? "pending" : undefined,
       onClick: () => {

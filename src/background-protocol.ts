@@ -261,6 +261,7 @@ import {
   type LightningNwcPaymentView,
 } from "@/background/lightning-nwc";
 import { LightningLndError, lightningLndService } from "@/background/lightning-lnd";
+import { recordExtensionUpdate } from "@/lib/whats-new";
 import {
   assertExternalLightningNodeSelected,
   enqueueExternalLightningNodeOperation,
@@ -429,7 +430,10 @@ chrome.runtime.onStartup.addListener(() => {
   void restoreVtxoExpirySentinel();
 });
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
+  void recordExtensionUpdate(details).catch((err) =>
+    log.warn("[Background] Failed to record the extension update:", err),
+  );
   void ensureInitialized();
   void restoreVtxoExpirySentinel();
 });

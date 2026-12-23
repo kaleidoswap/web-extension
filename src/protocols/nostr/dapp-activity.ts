@@ -88,19 +88,39 @@ export async function getNostrDappActivity(): Promise<NostrDappActivityEntry[]> 
   return value.map(normalizeEntry).filter((entry): entry is NostrDappActivityEntry => !!entry);
 }
 
+let activityWriteQueue: Promise<unknown> = Promise.resolve();
+
+function serializeActivityWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const run = async (): Promise<T> => {
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    if (locks?.request) {
+      return (await locks.request("kaleidoswap:nostr-dapp-activity", fn)) as T;
+    }
+    return fn();
+  };
+  const next = activityWriteQueue.then(run, run);
+  activityWriteQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
 export async function recordNostrDappActivity(
   input: NewNostrDappActivity,
 ): Promise<NostrDappActivityEntry> {
-  const current = await getNostrDappActivity();
-  const entry: NostrDappActivityEntry = {
-    ...input,
-    id: makeActivityId(input.type),
-    createdAt: Date.now(),
-  };
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.NOSTR_DAPP_ACTIVITY]: [entry, ...current].slice(0, MAX_NOSTR_DAPP_ACTIVITY),
+  return serializeActivityWrite(async () => {
+    const current = await getNostrDappActivity();
+    const entry: NostrDappActivityEntry = {
+      ...input,
+      id: makeActivityId(input.type),
+      createdAt: Date.now(),
+    };
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.NOSTR_DAPP_ACTIVITY]: [entry, ...current].slice(0, MAX_NOSTR_DAPP_ACTIVITY),
+    });
+    return entry;
   });
-  return entry;
 }
 
 /**
@@ -112,9 +132,11 @@ export async function updateNostrDappActivityZapReceipt(
   id: string,
   receiptStatus: "verified" | "missing",
 ): Promise<void> {
-  const current = await getNostrDappActivity();
-  const idx = current.findIndex((entry) => entry.id === id);
-  if (idx === -1 || !current[idx].zap) return;
-  current[idx] = { ...current[idx], zap: { ...current[idx].zap!, receiptStatus } };
-  await chrome.storage.local.set({ [STORAGE_KEYS.NOSTR_DAPP_ACTIVITY]: current });
+  return serializeActivityWrite(async () => {
+    const current = await getNostrDappActivity();
+    const idx = current.findIndex((entry) => entry.id === id);
+    if (idx === -1 || !current[idx].zap) return;
+    current[idx] = { ...current[idx], zap: { ...current[idx].zap!, receiptStatus } };
+    await chrome.storage.local.set({ [STORAGE_KEYS.NOSTR_DAPP_ACTIVITY]: current });
+  });
 }

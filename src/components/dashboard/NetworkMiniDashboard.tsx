@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { cn, Icon, useToast } from "kaleido-ui";
 import { useNodeQuery } from "@/hooks/use-node-query";
 import { useArkadeBoardingStatus } from "@/hooks/use-arkade-boarding";
+import { formatSmallUnits } from "@/lib/assets/amounts";
 import { useWalletStore } from "@/store/wallet-store";
 import * as backgroundApi from "@/lib/runtime/background-api-protocol";
 import { getRgbBalanceCacheKey } from "@/lib/dashboard-network-summary";
@@ -153,6 +154,19 @@ function RgbDashboard({ accountId }: { accountId: "RGB" | "RGB_L1" }) {
   const { t } = useTranslation();
   const sats = useSats();
   const isLightning = accountId === "RGB";
+  const setCurrentView = useWalletStore((s) => s.setCurrentView);
+  const walletAssets = useWalletStore((s) => s.assets);
+  const assetInventory = useWalletStore((s) => s.assetInventory);
+  const assetMap = useMemo(() => {
+    const map = new Map<string, { ticker: string; precision: number }>();
+    for (const a of walletAssets) {
+      if (a.asset_id) map.set(a.asset_id, { ticker: a.ticker, precision: a.precision });
+    }
+    for (const a of assetInventory) {
+      if (a.asset_id) map.set(a.asset_id, { ticker: a.ticker, precision: a.precision });
+    }
+    return map;
+  }, [walletAssets, assetInventory]);
 
   const unspents = useNodeQuery(
     () => backgroundApi.listRgbUnspents(),
@@ -226,9 +240,16 @@ function RgbDashboard({ accountId }: { accountId: "RGB" | "RGB_L1" }) {
               ))}
             </div>
             {summary.counts.colorable === 0 && (
-              <p className="mt-2 rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning">
-                {t("networkDashboard.rgb.noFreeColorable")}
-              </p>
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning">
+                <span>{t("networkDashboard.rgb.noFreeColorable")}</span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentView("settings-rgb-utxos")}
+                  className="shrink-0 font-bold underline hover:text-white"
+                >
+                  UTXOs →
+                </button>
+              </div>
             )}
             {summary.rows.length === 0 ? (
               <div className="mt-2">
@@ -256,7 +277,13 @@ function RgbDashboard({ accountId }: { accountId: "RGB" | "RGB_L1" }) {
                       {row.allocations.length > 0 && (
                         <span className="truncate font-mono">
                           {row.allocations
-                            .map((a) => `${a.amount} ${shortOutpoint(a.assetId, 10, 4)}`)
+                            .map((a) => {
+                              const meta = assetMap.get(a.assetId);
+                              if (meta && /^\d+$/.test(String(a.amount))) {
+                                return `${formatSmallUnits(String(a.amount), meta.precision)} ${meta.ticker}`;
+                              }
+                              return `${a.amount} ${shortOutpoint(a.assetId, 10, 4)}`;
+                            })
                             .join(", ")}
                         </span>
                       )}

@@ -324,6 +324,7 @@ export const ko: TranslationSchema = {
   },
 
   common: {
+    tryAgainIn: "{{seconds}}초 후에 다시 시도하세요",
     appName: "KaleidoSwap",
     close: "닫기",
     copy: "복사",
@@ -1681,6 +1682,13 @@ export const ko: TranslationSchema = {
     arriving: "지갑으로 오는 중",
     limits: "한도: {{limits}}",
     feeTerms: "메이커 수수료 {{fee}}",
+    partnerFee: "파트너 수수료 (포함)",
+    amountTooLow: "금액이 너무 적습니다",
+    amountTooHigh: "금액이 너무 많습니다",
+    minimumIs: "이 스왑의 최소 금액은 {{limit}}입니다.",
+    maximumIs: "이 스왑의 최대 금액은 {{limit}}입니다.",
+    useMinimum: "최소 금액 사용",
+    useMaximum: "최대 금액 사용",
     lbtcFeeNotice:
       "네트워크 수수료는 L-BTC로 지불됩니다. Liquid 계정에 L-BTC를 최소 {{amount}} 남겨 두세요.",
     lbtcHeld: "보유: {{amount}}.",
@@ -1919,5 +1927,25 @@ export const ko: TranslationSchema = {
     busy: "포싯에 요청 중…",
     sent: "전송 중: {{assets}}. 몇 분 후에 표시됩니다.",
     nothingSent: "포싯이 아무것도 보내지 않았습니다.",
+  },
+  whatsNew: {
+    title: "새로운 기능",
+    version: "버전 {{version}}",
+    gotIt: "확인",
+    fullChangelog: "전체 변경 내역",
+    releases: {
+      v1_0_4: {
+        paymentTerms: "Spark 및 Arkade 결제는 금액이나 토큰이 확인한 내용과 다르면 중단됩니다.",
+        refunds: "스왑: Liquid의 USDT를 포함해 더 많은 묶인 입금을 환불받을 수 있습니다.",
+        partnerFee: "스왑에 가격에 포함된 파트너 수수료가 표시됩니다.",
+        siteSends: "사이트가 요청한 전송은 결과가 불확실한 이전 전송이 확인될 때까지 대기합니다.",
+      },
+      v1_0_3: {
+        rgbMainnet: "메인넷 RGB가 다시 안정적으로 연결됩니다.",
+        assetDetail: "자산 상세 화면에 네트워크별 잔액 분포가 표시됩니다.",
+        saferSwaps: "스왑과 출금 시 자금이 이동하기 전에 더 많은 확인을 거칩니다.",
+        lnd: "LND 노드: 결제와 결제 조회가 다시 작동합니다.",
+      },
+    },
   },
 };

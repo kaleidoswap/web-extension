@@ -35,7 +35,9 @@ vi.mock("@/background/lightning-nwc", () => ({
 vi.mock("@/background/lightning-lnd", () => ({
   lightningLndService: { disconnect: vi.fn() },
 }));
-vi.mock("@/lib/log", () => ({ log: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock("@/lib/log", () => ({
+  log: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), clear: vi.fn() },
+}));
 
 import { createWalletLifecycle } from "@/background/wallet-lifecycle";
 import { lightningLndService } from "@/background/lightning-lnd";

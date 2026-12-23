@@ -131,7 +131,7 @@ export function withDiagnosticsClient(blob: string, clientId?: string): string {
   return blob.replace(REPORT_TITLE, () => `${REPORT_TITLE}\nClient:       ${clientId}`);
 }
 
-function formatDiagnosticsBlob(
+export function formatDiagnosticsBlob(
   ctx: DiagnosticsContext,
   entries: LogEntry[],
   rgbL1Snapshot?: RgbL1Snapshot,
@@ -188,10 +188,12 @@ function formatDiagnosticsBlob(
       ? `Recent log entries (last ${recent.length}, redacted):`
       : `Recent log entries for ${selectedLabel} + errors (last ${recent.length}, redacted):`;
 
+  const includeRgbSnapshot = accounts.length === 0 || accounts.includes("rgb");
+
   const header = [
     ...headerLines,
     ...errorBlock,
-    ...formatRgbL1Snapshot(rgbL1Snapshot),
+    ...(includeRgbSnapshot ? formatRgbL1Snapshot(rgbL1Snapshot) : []),
     "",
     logHeading,
     "----------------------------------------------------------------",

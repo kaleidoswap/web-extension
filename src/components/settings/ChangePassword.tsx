@@ -1,13 +1,19 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Spinner } from "@/components/shared/spinner";
+import { usePasswordBackoff } from "@/hooks/use-password-backoff";
 import { log } from "@/lib/log";
 import { validatePassword } from "@/lib/wallet/password";
+import { isPasswordBackoffError } from "@/lib/wallet/password-throttle";
 import { useWalletStore } from "@/store/wallet-store";
 import { Button, Icon, Input, Label, PageHeader, ScrollArea, useToast } from "kaleido-ui";
 
 export function ChangePassword() {
   const { goBack, changePassword } = useWalletStore();
   const { toast } = useToast();
+  const { t } = useTranslation();
+  const { isLockedOut: passwordLockedOut, remainingSeconds: passwordBackoffSeconds } =
+    usePasswordBackoff();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -19,6 +25,7 @@ export function ChangePassword() {
   const validation = validatePassword(newPassword);
 
   const handleChangePassword = async () => {
+    if (passwordLockedOut) return;
     // Validation
     if (!currentPassword || !newPassword || !confirmPassword) {
       toast({
@@ -74,6 +81,15 @@ export function ChangePassword() {
         goBack("settings-security");
       }, 1000);
     } catch (error) {
+      if (isPasswordBackoffError(error)) {
+        toast({
+          title: t("common.tryAgainIn", {
+            seconds: Math.max(1, Math.ceil(error.retryAfterMs / 1000)),
+          }),
+          variant: "destructive",
+        });
+        return;
+      }
       log.error("Password change error:", error);
       toast({
         title: "Error",
@@ -225,13 +241,22 @@ export function ChangePassword() {
           </div>
 
           {/* Submit Button */}
-          <div className="pt-4">
+          <div className="pt-4 space-y-2">
+            {passwordLockedOut && (
+              <p
+                className="text-xs text-danger text-center"
+                data-testid="password-backoff-countdown"
+              >
+                {t("common.tryAgainIn", { seconds: passwordBackoffSeconds })}
+              </p>
+            )}
             <Button
               variant="cta"
               size="cta"
               onClick={handleChangePassword}
               disabled={
                 loading ||
+                passwordLockedOut ||
                 !currentPassword ||
                 !newPassword ||
                 !confirmPassword ||
@@ -244,6 +269,11 @@ export function ChangePassword() {
                 <>
                   <Spinner size="sm" tone="current" />
                   Changing Password...
+                </>
+              ) : passwordLockedOut ? (
+                <>
+                  <Icon name="hourglass_top" className="text-icon-md" />
+                  {t("common.tryAgainIn", { seconds: passwordBackoffSeconds })}
                 </>
               ) : (
                 <>

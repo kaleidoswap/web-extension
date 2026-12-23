@@ -23,6 +23,8 @@ import {
   getDashboardOnchainBtcPendingBalance,
   getLightningBalance,
 } from "@/hooks/use-node-data";
+import { useAnimatedNumber } from "@/hooks/use-animated-number";
+import { useGracePeriod } from "@/hooks/use-grace-period";
 import { useNetworkBitcoinFormat } from "@/hooks/use-bitcoin-format";
 import { formatBitcoin } from "@/lib/assets/bitcoin-units";
 import { formatDisplayAssetAmount } from "@/lib/assets/amounts";
@@ -64,7 +66,6 @@ import {
 import { OnchainIcon } from "./shared/OnchainIcon";
 import { NetworkBadgeWrapper } from "./shared/NetworkBadgeWrapper";
 import { FitFilterDropdown } from "./dashboard/FitFilterDropdown";
-import { NetworkFilterStrip } from "./dashboard/NetworkFilterStrip";
 import { NetworkStatusHeader } from "./dashboard/NetworkStatusHeader";
 import { RgbL1OutdatedBanner } from "./shared/RgbL1OutdatedBanner";
 import { RetiredUsdtBanner } from "./shared/RetiredUsdtBanner";
@@ -73,6 +74,7 @@ import { LiquidConnectionBanner } from "./shared/LiquidConnectionBanner";
 import { TestFundsCard } from "./dashboard/TestFundsCard";
 import { ManageAssetsSheet } from "./shared/ManageAssetsSheet";
 import { BetaNoticeDialog } from "./BetaNoticeDialog";
+import { WhatsNewNotice } from "./WhatsNew";
 import * as backgroundApi from "@/lib/runtime/background-api-protocol";
 import { getErrorMessage } from "@/lib/error";
 import { type WalletNetworkFilter, type WalletProtocolFilter } from "@/lib/assets/wallet-filtering";
@@ -146,6 +148,8 @@ const NETWORK_STATUS_LABEL: Record<DashboardConnectionStatus, string> = {
   "not-configured": "Not configured",
   error: "Error",
 };
+
+const PARTIAL_BALANCE_GRACE_MS = 4_000;
 
 const ACCOUNT_SETTINGS_VIEW = {
   RGB: "settings-account-rgb",
@@ -623,12 +627,24 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
       ),
     [accounts, activeRgbAccountId, assetInventory, btcPriceUSD],
   );
+  // An account that is still connecting is expected to report a balance, so
+  // the total stays marked partial until it does.
+  const isAccountExpected = (accountId: "SPARK" | "ARKADE" | "LIQUID" | "RGB_L1") =>
+    accounts[accountId].connected ||
+    accounts[accountId].status === "connecting" ||
+    (isWalletUnlocking && accounts[accountId].configured);
+  const isOnchainExpected =
+    activeRgbAccountId === "RGB"
+      ? isRlnReady ||
+        rlnConnectionStatus === "connecting" ||
+        (isWalletUnlocking && accounts.RGB.configured)
+      : isAccountExpected("RGB_L1");
   const btcSourceStates = [
     {
       name: "On-chain",
       network: btcLayerNetworks.onchain,
       connected: isActiveRgbReady,
-      expected: isWalletUnlocking ? accounts[activeRgbAccountId].configured : isActiveRgbReady,
+      expected: isOnchainExpected,
       hasData: btcBalanceRgb.data !== null,
       amount: btcOnchain,
     },
@@ -659,7 +675,7 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
       name: "Spark",
       network: btcLayerNetworks.spark,
       connected: isSparkConnected,
-      expected: isWalletUnlocking ? accounts.SPARK.configured : isSparkConnected,
+      expected: isAccountExpected("SPARK"),
       hasData: btcBalanceSpark.data !== null,
       amount: btcSpark,
     },
@@ -667,7 +683,7 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
       name: "Arkade",
       network: btcLayerNetworks.arkade,
       connected: isArkadeConnected,
-      expected: isWalletUnlocking ? accounts.ARKADE.configured : isArkadeConnected,
+      expected: isAccountExpected("ARKADE"),
       hasData: btcBalanceArkade.data !== null,
       amount: btcArkade,
     },
@@ -675,7 +691,7 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
       name: "Liquid",
       network: btcLayerNetworks.liquid,
       connected: isLiquidConnected,
-      expected: isWalletUnlocking ? accounts.LIQUID.configured : isLiquidConnected,
+      expected: isAccountExpected("LIQUID"),
       hasData: btcBalanceLiquid.data !== null,
       amount: btcLiquid,
     },
@@ -735,19 +751,18 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
     !hasAnyResolvedBtcSource &&
     pendingBtcSources.length > 0;
   const isBtcPartial = hasAnyResolvedBtcSource && pendingBtcSources.length > 0;
+  // A sum missing some accounts is not the balance. Keep the placeholder up
+  // while the rest are likely moments away; past that, show the partial sum
+  // with its marker so a stuck account cannot hide the others. A partial zero
+  // says nothing either way and stays a placeholder.
+  const isAwaitingBtcSources = useGracePeriod(isBtcPartial, PARTIAL_BALANCE_GRACE_MS);
+  const isBtcTotalUnknown =
+    isBtcLoading || isAwaitingBtcSources || (isBtcPartial && btcHeadline.totalSats === 0);
 
-  const isRgbOnchainPending =
-    (isWalletUnlocking ? accounts[activeRgbAccountId].configured : isActiveRgbReady) &&
-    btcBalanceRgb.data === null;
-  const isSparkBtcPending =
-    (isWalletUnlocking ? accounts.SPARK.configured : isSparkConnected) &&
-    btcBalanceSpark.data === null;
-  const isArkadeBtcPending =
-    (isWalletUnlocking ? accounts.ARKADE.configured : isArkadeConnected) &&
-    btcBalanceArkade.data === null;
-  const isLiquidBtcPending =
-    (isWalletUnlocking ? accounts.LIQUID.configured : isLiquidConnected) &&
-    btcBalanceLiquid.data === null;
+  const isRgbOnchainPending = isOnchainExpected && btcBalanceRgb.data === null;
+  const isSparkBtcPending = isAccountExpected("SPARK") && btcBalanceSpark.data === null;
+  const isArkadeBtcPending = isAccountExpected("ARKADE") && btcBalanceArkade.data === null;
+  const isLiquidBtcPending = isAccountExpected("LIQUID") && btcBalanceLiquid.data === null;
   const isExternalLightningPending =
     selectedExternalLightningNode === "rln"
       ? rlnConnectionStatus === "connecting" && rgbNodeInfo.data === null
@@ -1062,7 +1077,7 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
     isArkadeBtcPending,
     isLiquidBtcPending,
     hasPendingBtc,
-    isBtcLoading,
+    isBtcLoading: isBtcTotalUnknown,
     hasFreshExternalLightningBalance,
     isAssetsLoading,
     balanceVisible,
@@ -1093,6 +1108,19 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
   const isRgbAssetLayerPending = pendingAssetLayers.includes(
     activeRgbAccountId === "RGB" ? "RGB_LN" : "RGB_L1",
   );
+  // The headline is whole once every balance source, the asset inventory and
+  // the price that values the tokens are in. Until then it must not count up
+  // or announce a gain.
+  const isHeadlineSettled =
+    !isBtcLoading &&
+    !isBtcPartial &&
+    !isAssetsLoading &&
+    pendingAssetLayers.length === 0 &&
+    btcPriceUSD > 0;
+  const animatedHeadline = useAnimatedNumber(headlineTotalSats, isHeadlineSettled);
+  // The headline also moves when the price revalues the tokens in it. Only
+  // bitcoin actually arriving is announced as a gain.
+  const btcArrival = useAnimatedNumber(btcHeadline.totalSats, isHeadlineSettled);
 
   const walletAssetEmptyStates: WalletAssetListEmptyState[] = [];
 
@@ -1319,7 +1347,7 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
               btcSpark={btcSpark}
               btcArkade={btcArkade}
               btcLiquid={btcLiquid}
-              totalBTC={headlineTotalSats}
+              totalBTC={animatedHeadline.value}
               tokenValueSats={headlineTokenValueSats}
               rgbAssets={rgbAssets}
               accounts={{
@@ -1337,7 +1365,7 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
               unit={totalBalanceUnit}
               label={label}
               cycle={cycle}
-              isLoading={isBtcLoading}
+              isLoading={isBtcTotalUnknown}
               isPartial={isBtcPartial}
               btcOnchainPending={isRgbOnchainPending}
               btcLightningPending={
@@ -1350,6 +1378,16 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
               isRefreshing={isRefreshing}
               onNavigate={setCurrentView}
             />
+            {balanceVisible && btcArrival.positiveDelta !== null && (
+              <div className="mt-1.5 flex justify-center">
+                <span
+                  key={btcArrival.pulseKey}
+                  className="fv-delta-rise inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary tabular-nums"
+                >
+                  +{formatPendingAmount(btcArrival.positiveDelta)}
+                </span>
+              </div>
+            )}
             {balanceVisible && btcPendingSat > 0 && (
               <div className="mt-2 flex justify-center">
                 <span
@@ -1385,7 +1423,7 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
             </div>
           )}
 
-        <div className="px-5 mb-2.5 flex items-center justify-between gap-2">
+        <div className="px-5 mb-3 flex items-center justify-between gap-2">
           {collectibleAssets.length > 0 ? (
             <div
               className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] p-0.5"
@@ -1468,14 +1506,6 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
             </button>
           </div>
         </div>
-        {!filtersOpen && !showCollectibles && (
-          <NetworkFilterStrip
-            options={networkFilterOptions}
-            value={networkFilter}
-            onChange={(value) => setNetworkFilter(value as NetworkFilter)}
-            ariaLabel={t("rgbUx.yourAssets")}
-          />
-        )}
         {filtersOpen && !showCollectibles && (
           <div className="px-5 mb-4 flex items-center gap-3">
             <FitFilterDropdown
@@ -1605,6 +1635,7 @@ export function Dashboard({ initialNetworkFilter = "all" }: DashboardProps = {})
       <ManageAssetsSheet open={manageAssetsOpen} onClose={() => setManageAssetsOpen(false)} />
 
       <BetaNoticeDialog />
+      <WhatsNewNotice />
 
       {/* Visual Polish: short fade so the last asset slips behind the nav
           without leaving a tall dead band above it. */}

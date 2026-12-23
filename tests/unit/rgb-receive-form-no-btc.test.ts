@@ -71,4 +71,12 @@ describe("RGB receive form without BTC", () => {
     expect(q(el, "rgb-receive-blinded-needs-btc")).toBeNull();
     expect(q(el, "rgb-receive-prepare-one-click")).not.toBeNull();
   });
+
+  it("allows Any amount in Witness mode without blocking generation", () => {
+    const el = render({ usePrivacy: false, amount: "" });
+    expect(q(el, "rgb-receive-any-amount")).not.toBeNull();
+    expect(q(el, "rgb-receive-fixed-amount")).not.toBeNull();
+    const generateBtn = q(el, "rgb-receive-generate") as HTMLButtonElement;
+    expect(generateBtn.disabled).toBe(false);
+  });
 });

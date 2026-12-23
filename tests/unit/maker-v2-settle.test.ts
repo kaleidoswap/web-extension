@@ -85,6 +85,9 @@ const posted: string[] = [];
 const known = new Set<string>();
 const confirmed = new Set<string>();
 let postError: string | null = null;
+const LOCKUP_ADDRESS = "tex1p73w2rp8evxr6y52g964cca2skufnaq4n5q6lufzcwecdtcxvkj4qyc7c2k";
+/** What Esplora says of the lockup output; null leaves the funding unknown to it. */
+let lockupSpend: null | "unspent" | "spent" = null;
 
 vi.stubGlobal(
   "fetch",
@@ -96,6 +99,16 @@ vi.stubGlobal(
         { confirmed: confirmed.has(status[1]) },
         { status: known.has(status[1]) ? 200 : 404 },
       );
+    if (lockupSpend !== null && url.endsWith(`/tx/${"aa".repeat(32)}`)) {
+      return Response.json({ vout: [{ scriptpubkey_address: LOCKUP_ADDRESS }] });
+    }
+    if (lockupSpend !== null && url.endsWith(`/tx/${"aa".repeat(32)}/outspend/0`)) {
+      return Response.json(
+        lockupSpend === "unspent"
+          ? { spent: false }
+          : { spent: true, txid: "5e".repeat(32), status: { confirmed: true } },
+      );
+    }
     if (url.endsWith("/tx") && init?.method === "POST") {
       posted.push(String(init.body));
       if (postError) return new Response(postError, { status: 400 });
@@ -155,8 +168,32 @@ describe("maker-v2 submarine refund", () => {
     alarms.create.mockReset();
     alarms.clear.mockClear();
     tip = 900;
+    lockupSpend = null;
     posted.length = 0;
     known.clear();
+  });
+
+  it("refunds a lockup the maker calls claimed but the chain shows unspent past the timeout", async () => {
+    sdk.status = "transaction.claimed";
+    lockupSpend = "unspent";
+    sdk.constructRefund.mockResolvedValue(refundTx("bb".repeat(32)));
+    await seed(swapRecord({ address: LOCKUP_ADDRESS }));
+    await handleMakerV2WatchAlarm(deps);
+    expect(sdk.constructRefund).not.toHaveBeenCalled();
+    expect(isSubmarineActive((await getMakerV2SwapRecord("swap1"))!)).toBe(true);
+    tip = TIMEOUT_HEIGHT;
+    await handleMakerV2WatchAlarm(deps);
+    expect((await getMakerV2SwapRecord("swap1"))?.refundTxid).toBe("bb".repeat(32));
+  });
+
+  it("stops watching a claimed swap once its lockup is spent in a block", async () => {
+    sdk.status = "transaction.claimed";
+    lockupSpend = "spent";
+    tip = TIMEOUT_HEIGHT + 1;
+    await seed(swapRecord({ address: LOCKUP_ADDRESS }));
+    await handleMakerV2WatchAlarm(deps);
+    expect(sdk.constructRefund).not.toHaveBeenCalled();
+    expect(isSubmarineActive((await getMakerV2SwapRecord("swap1"))!)).toBe(false);
   });
 
   it("passes the stored per-swap credential to the cooperative refund SDK", async () => {

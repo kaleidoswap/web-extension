@@ -34,26 +34,28 @@ interface UseRgbChannelsResult {
 export function useRgbChannels(args: UseRgbChannelsArgs): UseRgbChannelsResult {
   const { enabled, intervalMs } = args;
   const [channels, setChannels] = useState<RgbChannel[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  // Loading means "no answer yet", not "a poll is in flight": before the first
+  // answer an empty list is unknown, and after it a refresh must not make
+  // callers flip between their loading and empty states.
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const refetch = useCallback(async () => {
     if (!enabled) return;
 
-    setIsLoading(true);
     try {
       const response = await backgroundApi.listChannels("RGB_LN");
       setChannels((response ?? []) as RgbChannel[]);
     } catch (error) {
       log.error("Failed to fetch RGB channels:", error);
     } finally {
-      setIsLoading(false);
+      setHasLoaded(true);
     }
   }, [enabled]);
 
   useEffect(() => {
     if (!enabled) {
       setChannels([]);
-      setIsLoading(false);
+      setHasLoaded(false);
       return;
     }
 
@@ -64,7 +66,7 @@ export function useRgbChannels(args: UseRgbChannelsArgs): UseRgbChannelsResult {
 
   return {
     channels,
-    isLoading,
+    isLoading: enabled && !hasLoaded,
     refetch,
   };
 }

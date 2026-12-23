@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Release gate: the tag being built must match the version in the source tree,
- * and that version must have a CHANGELOG entry.
+ * and that version must have a CHANGELOG entry. A final release also needs its
+ * notes in src/lib/whats-new.ts, which the extension shows after an update.
  *
  * Reads the tag from CI_COMMIT_TAG or the first CLI argument.
  */
@@ -20,7 +21,7 @@ function escapeRegExp(value) {
  * Pure checker — returns `{ ok, errors, version }` rather than exiting, so it
  * can be unit-tested without spawning a process.
  */
-export function checkReleaseTag({ tag, pkgVersion, manifestVersion, changelog }) {
+export function checkReleaseTag({ tag, pkgVersion, manifestVersion, changelog, whatsNew }) {
   if (!tag) {
     return {
       ok: false,
@@ -61,6 +62,10 @@ export function checkReleaseTag({ tag, pkgVersion, manifestVersion, changelog })
     errors.push(`CHANGELOG.md has no "## [${version}]" section`);
   }
 
+  if (!version.includes("-") && !(whatsNew ?? "").includes(`version: "${version}"`)) {
+    errors.push(`src/lib/whats-new.ts has no entry for "${version}"`);
+  }
+
   return { ok: errors.length === 0, version, errors };
 }
 
@@ -71,12 +76,14 @@ export function runReleaseTagCheck(
   const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
   const manifest = JSON.parse(readFileSync(resolve(root, "manifest.json"), "utf8"));
   const changelog = readFileSync(resolve(root, "CHANGELOG.md"), "utf8");
+  const whatsNew = readFileSync(resolve(root, "src/lib/whats-new.ts"), "utf8");
 
   const result = checkReleaseTag({
     tag,
     pkgVersion: pkg.version,
     manifestVersion: manifest.version,
     changelog,
+    whatsNew,
   });
 
   return { ...result, pkgVersion: pkg.version, manifestVersion: manifest.version, tag };
@@ -89,7 +96,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(`Release tag check failed${result.tag ? ` for "${result.tag}"` : ""}:`);
     for (const err of result.errors) console.error(`  - ${err}`);
     console.error("\n  Bump package.json + manifest.json (version and version_name) and add a");
-    console.error("  CHANGELOG entry before tagging.");
+    console.error("  CHANGELOG entry and a src/lib/whats-new.ts entry before tagging.");
     process.exit(1);
   }
 

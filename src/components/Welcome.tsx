@@ -2,13 +2,13 @@ import { Trans } from "react-i18next";
 import { log } from "@/lib/log";
 import { useWalletStore } from "@/store/wallet-store";
 import * as backgroundApi from "@/lib/runtime/background-api-protocol";
+import { KaleidoPrism } from "@/components/shared/KaleidoPrism";
 import {
   HeadlineGradient,
   LightningNetworkIcon,
   PageShell,
   Icon,
   RgbNetworkIcon,
-  KaleidoswapMark,
 } from "kaleido-ui";
 import { getVersionLabel } from "@/lib/diagnostics";
 
@@ -44,8 +44,8 @@ export function Welcome() {
         {/* Logo */}
         <div className="flex flex-col items-center animate-in fade-in zoom-in duration-700">
           <div className="relative mb-6">
-            <div className="relative size-24 rounded-3xl bg-card  shadow-sm flex items-center justify-center overflow-hidden">
-              <KaleidoswapMark className="size-14" />
+            <div className="relative size-24 rounded-3xl bg-card shadow-sm flex items-center justify-center overflow-hidden">
+              <KaleidoPrism className="size-14" />
             </div>
           </div>
           <HeadlineGradient className="text-4xl mb-2">Welcome to KaleidoSwap</HeadlineGradient>
@@ -55,7 +55,7 @@ export function Welcome() {
         </div>
 
         {/* Network Cards */}
-        <div className="w-full space-y-2.5 animate-in fade-in slide-in-from-bottom-8 duration-700 delay-200">
+        <div className="w-full space-y-2.5 animate-in fade-in slide-in-from-bottom-8 duration-700 delay-200 fill-mode-both">
           {/* Bitcoin + Lightning row */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex items-center gap-3 p-4 rounded-2xl bg-card/70 shadow-inner hover:bg-accent transition-colors">
@@ -129,7 +129,7 @@ export function Welcome() {
         </div>
 
         {/* CTA */}
-        <div className="w-full space-y-3 animate-in fade-in slide-in-from-bottom-12 duration-700 delay-500">
+        <div className="w-full space-y-3 animate-in fade-in slide-in-from-bottom-12 duration-700 delay-500 fill-mode-both">
           <button
             onClick={handleGetStarted}
             className="w-full py-4 rounded-2xl bg-primary text-primary-foreground font-bold text-lg hover:bg-primary/80 transition-all hover:shadow-glow-primary-soft flex items-center justify-center gap-2.5 active:scale-[0.98]"

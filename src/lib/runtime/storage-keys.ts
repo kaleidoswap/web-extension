@@ -158,6 +158,9 @@ export const STORAGE_KEYS = {
   // Network the Swap screen trades on ("mainnet" | "signet" | "mutinynet").
   // Absent ⇒ the Swap screen asks once.
   SWAP_ENVIRONMENT: "swapEnvironment",
+  // Version the extension was updated from, until the user closes the
+  // "What's new" notice.
+  WHATS_NEW_FROM: "whatsNewFrom",
 
   // Session / activity
   LAST_ACTIVITY_TIME: "lastActivityTime",
@@ -250,8 +253,8 @@ export const STORAGE_KEYS = {
   // the UI and the wallet doesn't open BFA assets (USDT) there.
   RGB_L1_MAINNET_ACK: "rgbL1MainnetAck",
 
-  // When the test faucet last funded this wallet (ms). The dashboard hides its
-  // test funds card for the faucet's 24h limit; a wallet reset clears it.
+  // When the test faucet last funded this wallet (ms). Once set, the
+  // dashboard no longer shows its test funds card; a wallet reset clears it.
   TEST_FUNDS_LAST_DRIP: "test_funds_last_drip",
 } as const;
 

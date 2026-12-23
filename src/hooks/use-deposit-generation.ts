@@ -99,6 +99,10 @@ export function useDepositGeneration(args: UseDepositGenerationArgs): DepositGen
   // Survives a regeneration so the choice sticks while they stay on the screen.
   const [rgbExpirySeconds, setRgbExpirySeconds] = useState(RGB_INVOICE_DEFAULT_EXPIRY_SEC);
   const [rgbMinConfirmations, setRgbMinConfirmations] = useState(RGB_RECEIVE_MIN_CONFIRMATIONS);
+  const [rgbQuota, setRgbQuota] = useState(1);
+  const [rgbAmountPolicy, setRgbAmountPolicy] = useState<"Whatever" | "Exact" | "AtLeast">(
+    "Whatever",
+  );
   // Expiry of the invoice currently on screen, as stamped by the backend.
   const [rgbInvoiceExpiresAt, setRgbInvoiceExpiresAt] = useState<number | null>(null);
 
@@ -348,7 +352,12 @@ export function useDepositGeneration(args: UseDepositGenerationArgs): DepositGen
         usePrivacy,
         accounts: connectedAccounts,
         lnBtcAmountSats: Number(lnBtcAmount) || RGB_HTLC_MIN_SAT,
-        rgbOptions: { durationSeconds: rgbExpirySeconds, minConfirmations: rgbMinConfirmations },
+        rgbOptions: {
+          durationSeconds: rgbExpirySeconds,
+          minConfirmations: rgbMinConfirmations,
+          quota: rgbQuota,
+          receiveAmountPolicy: rgbAmountPolicy,
+        },
       });
 
       setNeedsColorableUtxos(false);
@@ -380,6 +389,8 @@ export function useDepositGeneration(args: UseDepositGenerationArgs): DepositGen
     usePrivacy,
     rgbExpirySeconds,
     rgbMinConfirmations,
+    rgbQuota,
+    rgbAmountPolicy,
     maxDepositAmount,
     toast,
     t,
@@ -424,6 +435,8 @@ export function useDepositGeneration(args: UseDepositGenerationArgs): DepositGen
     setSparkDepositAwaiting(false);
     setLnBtcAmount(String(RGB_HTLC_MIN_SAT));
     setRgbExpirySeconds(RGB_INVOICE_DEFAULT_EXPIRY_SEC);
+    setRgbQuota(1);
+    setRgbAmountPolicy("Whatever");
     setRgbInvoiceExpiresAt(null);
     baselineRef.current = null;
     generatedBtcAmountRef.current = "";
@@ -458,6 +471,10 @@ export function useDepositGeneration(args: UseDepositGenerationArgs): DepositGen
     setRgbExpirySeconds,
     rgbMinConfirmations,
     setRgbMinConfirmations,
+    rgbQuota,
+    setRgbQuota,
+    rgbAmountPolicy,
+    setRgbAmountPolicy,
     rgbInvoiceExpiresAt,
     handleLnBtcAmountChange,
     handleAmountChange,

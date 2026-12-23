@@ -101,7 +101,7 @@ it("shows a loading state instead of a numeric balance for a pending selected ra
   expect(rows[0]).toMatchObject({
     ticker: "BTC",
     displayBalance: "Loading...",
-    balanceVisible: false,
+    balanceVisible: true,
   });
 });
 it("values legitimate mainnet assets by id even when their metadata ticker varies", () => {

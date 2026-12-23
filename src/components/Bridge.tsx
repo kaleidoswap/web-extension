@@ -186,7 +186,7 @@ function BridgeInner() {
     if (sessionRestored || routesLoading) return;
     let cancelled = false;
     (async () => {
-      const saved = await loadBridgeSession();
+      const saved = await loadBridgeSession().catch(() => null);
       if (cancelled) {
         return;
       }
@@ -346,6 +346,9 @@ function BridgeInner() {
       return;
     }
     let cancelled = false;
+    // The estimate on screen was priced for the previous inputs. Shown beside
+    // the new amount it gives a rate and fee that belong to neither.
+    setEstimate(null);
     setEstimateLoading(true);
     const handle = setTimeout(async () => {
       try {
@@ -450,6 +453,9 @@ function BridgeInner() {
         recipientAddress,
       });
       if (request !== quoteRequestRef.current) return;
+      if (q.depositMemo && q.depositMemo.trim().length > 0) {
+        throw new Error("This deposit route requires a memo, which is not supported yet.");
+      }
       setQuote(q);
       setRefreshFailures(0);
       setStep("deposit");
@@ -629,86 +635,99 @@ function BridgeInner() {
     }
   }, [step]);
 
-  usePolling(
-    async () => {
-      if (!order) return;
-      setPollAttempts((n) => n + 1);
-      try {
-        const updated = await backgroundApi.orchestraGetStatus({
-          id: order.id,
-          readToken: order.readToken,
-        });
-        // Defensive normalisation: the orchestrator has historically used
-        // mixed-case status strings (e.g. "Completed") under load. Lowercase
-        // before comparing so a casing change can't strand the UI.
-        const incomingStatus = (updated?.status ?? "").toString().toLowerCase() as
-          OrchestraOrderStatus | "";
-        // Log every poll response so the diagnostics ring buffer captures
-        // the actual status transition timeline. Non-fatal but invaluable
-        // when a "stuck" report comes in — without this we have nothing.
-        log.info(
-          "[Bridge] orchestra status poll",
-          "id=",
-          order.id,
-          "prev=",
-          order.status,
-          "next=",
-          incomingStatus || "(missing)",
-          "amountOut=",
-          updated?.amountOut ?? "(missing)",
-        );
-        setOrder((prev) =>
-          prev
-            ? {
-                ...prev,
-                ...updated,
-                status: (incomingStatus || prev.status) as OrchestraOrderStatus,
-              }
-            : updated,
-        );
+  const statusFetchInFlightRef = useRef(false);
+  const fetchOrderStatus = async () => {
+    if (!order || statusFetchInFlightRef.current) return;
+    statusFetchInFlightRef.current = true;
+    setPollAttempts((n) => n + 1);
+    try {
+      const updated = await backgroundApi.orchestraGetStatus({
+        id: order.id,
+        readToken: order.readToken,
+      });
+      // Defensive normalisation: the orchestrator has historically used
+      // mixed-case status strings (e.g. "Completed") under load. Lowercase
+      // before comparing so a casing change can't strand the UI.
+      const incomingStatus = (updated?.status ?? "").toString().toLowerCase() as
+        OrchestraOrderStatus | "";
+      // Log every poll response so the diagnostics ring buffer captures
+      // the actual status transition timeline. Non-fatal but invaluable
+      // when a "stuck" report comes in — without this we have nothing.
+      log.info(
+        "[Bridge] orchestra status poll",
+        "id=",
+        order.id,
+        "prev=",
+        order.status,
+        "next=",
+        incomingStatus || "(missing)",
+        "amountOut=",
+        updated?.amountOut ?? "(missing)",
+      );
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...updated,
+              status: (incomingStatus || prev.status) as OrchestraOrderStatus,
+            }
+          : updated,
+      );
 
-        statusPollFailuresRef.current = 0;
-        setStatusPollError(null);
-        saveBridgeSwap({
-          id: order.id,
-          status: (incomingStatus || order.status) as OrchestraOrderStatus,
-          amountIn: updated?.amountIn,
-          amountOut: updated?.amountOut,
-        });
+      statusPollFailuresRef.current = 0;
+      setStatusPollError(null);
+      saveBridgeSwap({
+        id: order.id,
+        status: (incomingStatus || order.status) as OrchestraOrderStatus,
+        amountIn: updated?.amountIn,
+        amountOut: updated?.amountOut,
+      });
 
-        if (incomingStatus === "completed") {
-          toast({
-            title: "Bridge complete!",
-            description: t("toasts.bridgeDelivered", { asset: destAsset }),
-          });
-          setTimeout(() => refetchBalance(), 1500);
-        } else if (incomingStatus && TERMINAL_STATUSES.has(incomingStatus)) {
-          toast({
-            title: t("toasts.orderStatus", { status: incomingStatus }),
-            description: "Cross-chain swap did not complete.",
-            variant: "destructive",
-          });
-        }
-      } catch (err) {
-        // Don't go silent — log so the diagnostics export shows whether
-        // the orchestrator is rejecting our poll vs simply not advancing,
-        // and tell the user once the failures stop looking transient. A
-        // swallowed failure here reads as "still bridging" forever even
-        // though the order completed.
-        const msg = err instanceof Error ? err.message : String(err);
-        log.warn("[Bridge] orchestra status poll failed", msg);
-        statusPollFailuresRef.current += 1;
-        if (
-          msg.includes(ORCHESTRA_ORIGIN_ERROR_CODE) ||
-          statusPollFailuresRef.current >= POLL_FAILURES_BEFORE_SURFACING
-        ) {
-          setStatusPollError(describePollFailure(msg));
-        }
+      if (incomingStatus === "completed") {
+        toast({
+          title: "Bridge complete!",
+          description: t("toasts.bridgeDelivered", { asset: destAsset }),
+        });
+        setTimeout(() => refetchBalance(), 1500);
+      } else if (incomingStatus && TERMINAL_STATUSES.has(incomingStatus)) {
+        toast({
+          title: t("toasts.orderStatus", { status: incomingStatus }),
+          description: "Cross-chain swap did not complete.",
+          variant: "destructive",
+        });
       }
-    },
-    3000,
-    isPollingStatus,
-  );
+    } catch (err) {
+      // Don't go silent — log so the diagnostics export shows whether
+      // the orchestrator is rejecting our poll vs simply not advancing,
+      // and tell the user once the failures stop looking transient. A
+      // swallowed failure here reads as "still bridging" forever even
+      // though the order completed.
+      const msg = err instanceof Error ? err.message : String(err);
+      log.warn("[Bridge] orchestra status poll failed", msg);
+      statusPollFailuresRef.current += 1;
+      if (
+        msg.includes(ORCHESTRA_ORIGIN_ERROR_CODE) ||
+        statusPollFailuresRef.current >= POLL_FAILURES_BEFORE_SURFACING
+      ) {
+        setStatusPollError(describePollFailure(msg));
+      }
+    } finally {
+      statusFetchInFlightRef.current = false;
+    }
+  };
+  const fetchOrderStatusRef = useRef(fetchOrderStatus);
+  fetchOrderStatusRef.current = fetchOrderStatus;
+
+  usePolling(fetchOrderStatus, 3000, isPollingStatus);
+
+  // usePolling waits one interval before its first call; a restored tracker
+  // would show the saved status until then.
+  const restoredStatusFetchedRef = useRef(false);
+  useEffect(() => {
+    if (!restoredSession?.order || !isPollingStatus || restoredStatusFetchedRef.current) return;
+    restoredStatusFetchedRef.current = true;
+    void fetchOrderStatusRef.current();
+  }, [restoredSession, isPollingStatus]);
 
   // Delivery can precede the final status update. After 30 polls at three
   // seconds each, let the user mark the bridge as done. Counting polls keeps
@@ -752,7 +771,19 @@ function BridgeInner() {
   };
 
   // ---- Quote expiry countdown (deposit step) ----
-  const expiryMsLeft = quote ? new Date(quote.expiresAt).getTime() - now : 0;
+  const expiryMsLeft = (() => {
+    if (!quote) return 0;
+    const expiresAtMs = new Date(quote.expiresAt).getTime();
+    const priceValidUntilMs = quote.priceValidUntil
+      ? new Date(quote.priceValidUntil).getTime()
+      : null;
+    const deadlineMs =
+      priceValidUntilMs !== null && Number.isFinite(priceValidUntilMs)
+        ? Math.min(expiresAtMs, priceValidUntilMs)
+        : expiresAtMs;
+    if (!Number.isFinite(deadlineMs)) return 0;
+    return deadlineMs - now;
+  })();
   const quoteExpired = !!quote && expiryMsLeft <= 0;
   const expiryCountdown = (() => {
     const totalSec = Math.max(0, Math.floor(expiryMsLeft / 1000));
@@ -877,7 +908,7 @@ function BridgeInner() {
         ================================================================= */}
         {step === "select" && (
           <div className="space-y-2">
-            {routesLoading ? (
+            {routesLoading || !sessionRestored ? (
               <div className="flex flex-col items-center space-y-4 py-16">
                 <Spinner size="xl" />
                 <p className="text-sm text-white/40">Loading bridge routes…</p>

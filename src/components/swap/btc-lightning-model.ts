@@ -47,6 +47,8 @@ export interface BtcLightningTerms {
   readonly minSat: number;
   readonly maxSat: number;
   readonly feePercent: number;
+  /** The partner's part of `feePercent`, when the maker declares one. */
+  readonly partnerPercent?: number;
   /** The maker's on-chain fees it charges on top: lockup and/or claim. */
   readonly minerFeeSat: number;
 }
@@ -54,6 +56,13 @@ export interface BtcLightningTerms {
 function finiteNumber(value: unknown): number | null {
   const n = typeof value === "string" ? Number(value) : value;
   return typeof n === "number" && Number.isFinite(n) ? n : null;
+}
+
+/** The partner fee a pair declares (`fees.partnerPercentage`), as a terms field. */
+export function partnerPercentOf(pair: unknown): { partnerPercent?: number } {
+  const fees = (pair as { fees?: { partnerPercentage?: unknown } } | undefined)?.fees;
+  const percent = finiteNumber(fees?.partnerPercentage);
+  return percent !== null && percent > 0 ? { partnerPercent: percent } : {};
 }
 
 /**
@@ -79,13 +88,14 @@ export function readBtcLightningTerms(
   const maxSat = finiteNumber(pair.limits?.maximal);
   const feePercent = finiteNumber(pair.fees?.percentage);
   if (minSat === null || maxSat === null || feePercent === null) return null;
+  if (feePercent < 0 || feePercent >= 100) return null;
   const miner = pair.fees?.minerFees;
   let minerFeeSat = finiteNumber(miner);
   if (minerFeeSat === null && miner && typeof miner === "object") {
     const { lockup, claim } = miner as { lockup?: unknown; claim?: unknown };
     minerFeeSat = (finiteNumber(lockup) ?? 0) + (finiteNumber(claim) ?? 0);
   }
-  return { minSat, maxSat, feePercent, minerFeeSat: minerFeeSat ?? 0 };
+  return { minSat, maxSat, feePercent, minerFeeSat: minerFeeSat ?? 0, ...partnerPercentOf(pair) };
 }
 
 /**
@@ -96,6 +106,8 @@ export interface UsdtRgbTerms {
   readonly minSat: number;
   readonly maxSat: number;
   readonly feePercent: number;
+  /** The partner's part of `feePercent`, when the maker declares one. */
+  readonly partnerPercent?: number;
   readonly unitsPerSat: number;
   readonly lockupFeeUnits: number;
   /** Decimals of the payout's smallest unit: 6 for USDT on RGB (the default), 8 for L-USDT. */
@@ -125,6 +137,7 @@ export function readUsdtRgbTerms(pairs: MakerV2Pairs | null | undefined): UsdtRg
     minSat,
     maxSat,
     feePercent,
+    ...partnerPercentOf(pair),
     unitsPerSat,
     lockupFeeUnits: finiteNumber(pair.fees?.minerFees?.lockup) ?? 0,
   };
@@ -157,6 +170,7 @@ export function readLiquidUsdtTerms(pairs: MakerV2Pairs | null | undefined): Usd
     minSat,
     maxSat,
     feePercent,
+    ...partnerPercentOf(pair),
     unitsPerSat,
     lockupFeeUnits:
       (finiteNumber(pair.fees?.minerFees?.lockup) ?? 0) +
@@ -198,6 +212,7 @@ export function readChainLiquidUsdtTerms(
     minSat,
     maxSat,
     feePercent,
+    ...partnerPercentOf(pair),
     unitsPerSat,
     lockupFeeUnits: finiteNumber(pair.fees?.minerFees?.server) ?? 0,
     decimals: USDT_DECIMALS["L-USDT"],
@@ -218,6 +233,8 @@ export interface AssetSubmarineTerms {
   readonly minUnits: number;
   readonly maxUnits: number;
   readonly feePercent: number;
+  /** The partner's part of `feePercent`, when the maker declares one. */
+  readonly partnerPercent?: number;
   readonly minerFeeSat: number;
   readonly satPerUnit: number;
   readonly pairId?: string;
@@ -268,6 +285,7 @@ export function readChainBtcLbtcTerms(
   const maxSat = finiteNumber(pair.limits?.maximal);
   const feePercent = finiteNumber(pair.fees?.percentage);
   if (minSat === null || maxSat === null || feePercent === null) return null;
+  if (feePercent < 0 || feePercent >= 100) return null;
   const miner = pair.fees?.minerFees;
   let minerFeeSat = finiteNumber(miner);
   if (minerFeeSat === null && miner && typeof miner === "object") {
@@ -279,7 +297,7 @@ export function readChainBtcLbtcTerms(
     minerFeeSat =
       (finiteNumber(lockup) ?? 0) + (finiteNumber(claim) ?? 0) + (finiteNumber(server) ?? 0);
   }
-  return { minSat, maxSat, feePercent, minerFeeSat: minerFeeSat ?? 0 };
+  return { minSat, maxSat, feePercent, minerFeeSat: minerFeeSat ?? 0, ...partnerPercentOf(pair) };
 }
 
 function assetTermsFromPair(
@@ -301,6 +319,7 @@ function assetTermsFromPair(
   const feePercent = finiteNumber(pair.fees?.percentage);
   const satPerUnit = finiteNumber(pair.rate);
   if (minUnits === null || maxUnits === null || feePercent === null || !satPerUnit) return null;
+  if (feePercent < 0 || feePercent >= 100) return null;
   if (satPerUnit <= 0) return null;
   const miner = pair.fees?.minerFees;
   let minerFeeSat = finiteNumber(miner);
@@ -314,6 +333,7 @@ function assetTermsFromPair(
     minUnits,
     maxUnits,
     feePercent,
+    ...partnerPercentOf(pair),
     minerFeeSat: minerFeeSat ?? 0,
     satPerUnit,
     ...(typeof pair.pairId === "string" ? { pairId: pair.pairId } : {}),
@@ -473,15 +493,21 @@ export function estimateReverseReceiveSat(amountSat: number, terms: BtcLightning
   return Math.max(0, amountSat - makerFeeSat(amountSat, terms));
 }
 
-/** Why `amountSat` cannot be swapped under `terms`, or null. */
+/** The maker limit an amount breaks, as sats the user can enter instead. */
+export interface AmountLimitProblem {
+  readonly kind: "min" | "max";
+  readonly limitSat: number;
+}
+
+/** Which of `terms`' limits `amountSat` breaks, or null. */
 export function amountProblem(
   amountSat: number,
   terms: Pick<BtcLightningTerms, "minSat" | "maxSat"> | null,
-): string | null {
+): AmountLimitProblem | null {
   if (!Number.isSafeInteger(amountSat) || amountSat <= 0) return null;
   if (!terms) return null;
-  if (amountSat < terms.minSat) return `Minimum ${formatSats(terms.minSat)}`;
-  if (amountSat > terms.maxSat) return `Maximum ${formatSats(terms.maxSat)}`;
+  if (amountSat < terms.minSat) return { kind: "min", limitSat: terms.minSat };
+  if (amountSat > terms.maxSat) return { kind: "max", limitSat: terms.maxSat };
   return null;
 }
 

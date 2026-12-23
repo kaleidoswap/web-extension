@@ -1,5 +1,7 @@
 import { Button, Icon } from "kaleido-ui";
+import { FlowVisual } from "@/components/shared/FlowVisual";
 import { SwapAssetIcon } from "./SwapAssetIcon";
+import { swapAssetLogo } from "./swap-asset-logo";
 import type { SwapResultSummary } from "./swap-model";
 import type { SwapSelectorNetwork } from "./swap-selector-options";
 
@@ -39,9 +41,23 @@ export function SwapSuccess({
     >
       <div className="space-y-4">
         <div className="space-y-3 rounded-3xl border border-primary/25 bg-gradient-to-b from-primary/[0.10] to-card/90 p-5 text-center">
-          <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary/[0.14]">
-            <Icon name="check_circle" filled className="text-4xl text-primary" />
-          </div>
+          <FlowVisual
+            kind="swap"
+            state="done"
+            fromNetwork={fromNetwork ?? swapResult?.fromTicker ?? "btc"}
+            toNetwork={toNetwork ?? swapResult?.toTicker ?? "rgb"}
+            fromIconUrl={
+              swapResult
+                ? swapAssetLogo(swapResult.fromTicker, fromNetwork, fromAssetNetwork, fromAssetId)
+                : undefined
+            }
+            toIconUrl={
+              swapResult
+                ? swapAssetLogo(swapResult.toTicker, toNetwork, toAssetNetwork, toAssetId)
+                : undefined
+            }
+            size={104}
+          />
 
           <div className="space-y-1">
             <h2 className="text-xl font-bold text-foreground">Swap Complete!</h2>

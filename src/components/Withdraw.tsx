@@ -340,33 +340,41 @@ function WithdrawInner() {
     enabled: anyConnected,
     refreshInterval: 30_000,
   });
-  const spendableBalancesSats = useMemo(
-    () => ({
+  const spendableBalancesSats = useMemo(() => {
+    // A connected account whose balance has not loaded is unknown, not zero:
+    // left out, the route picker neither calls it empty nor rejects the amount.
+    // An account that is not connected has nothing to spend.
+    const confirmedSat = (connected: boolean, balance: Parameters<typeof getOnchainBalance>[0]) =>
+      !connected ? 0 : balance == null ? undefined : getOnchainBalance(balance).confirmedSat;
+    return {
       // RGB: outbound Lightning capacity (channels' next_outbound_htlc_limit)
-      RGB: getLightningBalance(rgbNodeInfo.data).localSat,
+      RGB: !isConnected.RGB
+        ? 0
+        : rgbNodeInfo.data == null
+          ? undefined
+          : getLightningBalance(rgbNodeInfo.data).localSat,
       // RGB-L1: on-chain spendable BTC. useNodeData fetches btcBalanceRgb from the
       // live RGB backing (RGB_LN when up, else RGB_L1), so when only L1 is
       // connected this is the L1 on-chain balance.
-      RGB_L1: isConnected.RGB_L1 ? getOnchainBalance(btcBalanceRgb.data).confirmedSat : 0,
+      RGB_L1: confirmedSat(isConnected.RGB_L1, btcBalanceRgb.data),
       // Spark: full balance is spendable on LN via SSP
-      SPARK: getOnchainBalance(btcBalanceSpark.data).confirmedSat,
+      SPARK: confirmedSat(isConnected.SPARK, btcBalanceSpark.data),
       // Arkade: VTXO spendable (before the Intents solver fee)
-      ARKADE: getOnchainBalance(btcBalanceArkade.data).confirmedSat,
+      ARKADE: confirmedSat(isConnected.ARKADE, btcBalanceArkade.data),
       // Liquid: spendable L-BTC — used when sending "BTC on Liquid" to a Liquid address.
-      LIQUID: getOnchainBalance(btcBalanceLiquid.data).confirmedSat,
+      LIQUID: confirmedSat(isConnected.LIQUID, btcBalanceLiquid.data),
       // bark: spendable VTXOs, synced by the background before the read.
-      BARK: getOnchainBalance(btcBalanceBark.data).confirmedSat,
-    }),
-    [
-      rgbNodeInfo.data,
-      btcBalanceRgb.data,
-      btcBalanceSpark.data,
-      btcBalanceArkade.data,
-      btcBalanceLiquid.data,
-      btcBalanceBark.data,
-      isConnected.RGB_L1,
-    ],
-  );
+      BARK: confirmedSat(isConnected.BARK, btcBalanceBark.data),
+    };
+  }, [
+    rgbNodeInfo.data,
+    btcBalanceRgb.data,
+    btcBalanceSpark.data,
+    btcBalanceArkade.data,
+    btcBalanceLiquid.data,
+    btcBalanceBark.data,
+    isConnected,
+  ]);
   const { toast } = useToast();
   const { t } = useTranslation();
   // Force a backend rescan after a payment so the dashboard shows the new
@@ -396,6 +404,9 @@ function WithdrawInner() {
   const [customFeeRate, setCustomFeeRate] = useState("");
   const [witnessAmountSat, setWitnessAmountSat] = useState(1200);
   const [donation, setDonation] = useState(false);
+  const [reviewCreateUtxosOpen, setReviewCreateUtxosOpen] = useState(false);
+  const [reviewCreateUtxoSize, setReviewCreateUtxoSize] = useState<number | undefined>(undefined);
+  const [rgbPreviewNonce, setRgbPreviewNonce] = useState(0);
 
   // Parsed custom fee (sat/vB); >0 means it overrides the preset.
   const customFeeRateSatPerVb = useMemo(() => {
@@ -1071,8 +1082,11 @@ function WithdrawInner() {
     witnessAmountSat,
     donation,
   ]);
-  const { feeSat: rgbExactFee, refusal: rgbInvoiceRefusal } =
-    useRgbSendFeePreview(rgbSendPreviewRequest);
+  const {
+    feeSat: rgbExactFee,
+    refusal: rgbInvoiceRefusal,
+    shortfall: rgbSendShortfall,
+  } = useRgbSendFeePreview(rgbSendPreviewRequest, rgbPreviewNonce);
   const formattedBalance = useMemo(() => {
     const precision = getAssetPrecisionForId(allAssets, selectedAssetId);
     return formatRawAmount(assetBalance, precision);
@@ -1552,6 +1566,7 @@ function WithdrawInner() {
           selectedAsset={selectedAsset}
           destination={resolvedDestination || destination}
           networkLabel={networkLabel}
+          expiresAt={decodedRgbInvoice?.expiration_timestamp ?? null}
           txResult={
             txResult as {
               paymentHash?: string;
@@ -1615,6 +1630,9 @@ function WithdrawInner() {
             feeSat: swapReview.estimatedFee,
             exact: swapReview.feeIsExact,
             deducted: false,
+            ...(makerSubmarineReview && swapReview === makerSubmarineReview
+              ? { partnerFeeSat: makerSubmarine.estimate?.partnerFeeSat }
+              : {}),
           }
         : { kind: "hidden" }
       : resolveSendReviewFee({
@@ -1656,6 +1674,19 @@ function WithdrawInner() {
             witnessAmountSat={witnessAmountSat}
             reviewLabels={reviewLabels}
             invoiceRefusal={rgbInvoiceRefusal}
+            shortfall={rgbSendShortfall}
+            onSelectFeeRate={(nextRate) => {
+              setFeeRateMode("custom");
+              setCustomFeeRate(String(nextRate));
+            }}
+            onCreateUtxo={(recommendedSizeSat) => {
+              setReviewCreateUtxoSize(recommendedSizeSat);
+              setReviewCreateUtxosOpen(true);
+            }}
+            onDepositBtc={() => {
+              setDepositPreSelectedAssetId(BTC_ASSET_ID);
+              setCurrentView("deposit");
+            }}
             onConfirm={handleConfirmSend}
           />
         ) : (
@@ -1684,16 +1715,29 @@ function WithdrawInner() {
           />
         )}
         <CreateRgbUtxosModal
-          open={showCreateUtxosModal}
-          onClose={closeCreateUtxosModal}
+          open={showCreateUtxosModal || reviewCreateUtxosOpen}
+          onClose={() => {
+            closeCreateUtxosModal();
+            setReviewCreateUtxosOpen(false);
+            setReviewCreateUtxoSize(undefined);
+          }}
           onCreated={() => {
             closeCreateUtxosModal();
+            setReviewCreateUtxosOpen(false);
+            setReviewCreateUtxoSize(undefined);
+            setRgbPreviewNonce((n) => n + 1);
             toast({
               title: "UTXOs created",
               description: "Review the transfer and confirm to send.",
             });
           }}
-          errorMessage="This RGB transfer needs a spare colorable UTXO to hold the change. Create one to continue."
+          initialNumUtxos={reviewCreateUtxoSize ? 1 : undefined}
+          initialUtxoSize={reviewCreateUtxoSize}
+          errorMessage={
+            reviewCreateUtxoSize
+              ? `Create a ${reviewCreateUtxoSize.toLocaleString()} sat colorable UTXO to cover the network fee for this RGB send.`
+              : "This RGB transfer needs a spare colorable UTXO to hold the change. Create one to continue."
+          }
           purpose="send"
         />
       </>

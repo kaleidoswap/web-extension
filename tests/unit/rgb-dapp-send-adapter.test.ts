@@ -115,8 +115,11 @@ describe("dApp RGB sends use the sending adapter", () => {
     async (type) => {
       const { rgb, request } = setup();
       rgb.listTransfers.mockResolvedValue(null);
-      await chrome.storage.session.set({
-        [`unresolved_send:RGB_L1:${ASSET}`]: { at: Date.now(), category: "ambiguous" },
+      await chrome.storage.local.set({
+        [`unresolved_send:default:unknown:RGB_L1:${ASSET}`]: {
+          at: Date.now(),
+          category: "ambiguous",
+        },
       });
 
       await expect(
@@ -148,6 +151,20 @@ describe("dApp RGB sends use the sending adapter", () => {
       request("SEND_ASSET", { assetId: ASSET, amount: 5, recipientId: "utxob:x" }),
     ).resolves.toEqual({ txid: "ab".repeat(32) });
     expect(rgb.sendAsset).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a second send in flight and gives its allowance back", async () => {
+    const { rgb, request } = setup();
+    await setSpendingAllowance(ORIGIN, ASSET, 10);
+    let finish!: (value: { txid: string }) => void;
+    rgb.sendAsset.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const send = () => request("SEND_ASSET", { assetId: ASSET, amount: 5, recipientId: "utxob:x" });
+    const first = send();
+    await vi.waitFor(() => expect(rgb.sendAsset).toHaveBeenCalledOnce());
+    await expect(send()).rejects.toThrow("already in progress");
+    finish({ txid: "cd".repeat(32) });
+    await first;
+    await expect(send()).resolves.toEqual({ txid: "ab".repeat(32) });
   });
 
   it("rejects relay authority supplied separately from an RGB invoice", async () => {

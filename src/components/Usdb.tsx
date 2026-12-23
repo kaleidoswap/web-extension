@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { SkeletonListRows } from "@/components/shared/skeleton";
+import { Skeleton, SkeletonListRows } from "@/components/shared/skeleton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWalletStore } from "@/store/wallet-store";
 import { useConnection } from "@/hooks/use-connection";
@@ -128,6 +128,15 @@ function formatUsdbAmount(raw: number, precision: number): string {
   return (raw / Math.pow(10, precision)).toFixed(Math.min(precision, 4)).replace(/\.?0+$/u, "");
 }
 
+function StatSkeleton() {
+  return (
+    <>
+      <Skeleton className="mt-2 h-7 w-20" />
+      <Skeleton className="mt-1 h-4 w-24" tone="secondary" />
+    </>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -152,7 +161,7 @@ export function Usdb() {
 
   // ---- State ----
   const [tab, setTab] = useState<Tab>("activity");
-  const [usdbBalanceFallback, setUsdbBalanceFallback] = useState<bigint>(0n);
+  const [usdbBalanceFallback, setUsdbBalanceFallback] = useState<bigint | null>(null);
   const [rewardsSummary, setRewardsSummary] = useState<FlashnetRewardsWire | null>(null);
   const [rewardsPayouts, setRewardsPayouts] = useState<FlashnetRewardsPayoutsWire | null>(null);
   const [loading, setLoading] = useState(true);
@@ -160,7 +169,7 @@ export function Usdb() {
   const [rewardsError, setRewardsError] = useState<string | null>(null);
 
   // ---- Activity ----
-  const [activity, setActivity] = useState<UsdbActivityItem[]>([]);
+  const [activity, setActivity] = useState<UsdbActivityItem[] | null>(null);
   const [activityLoading, setActivityLoading] = useState(true);
 
   // ---- Data fetching ----
@@ -180,36 +189,34 @@ export function Usdb() {
     setError(null);
     setRewardsError(null);
 
-    try {
-      let nextRewardsError: string | null = null;
-      const rewardsSummaryP = backgroundApi.flashnetGetRewards().catch((err) => {
-        nextRewardsError = err instanceof Error ? err.message : "Failed to load rewards summary.";
-        return null;
-      });
-      const rewardsPayoutsP = backgroundApi
-        .flashnetGetRewardsPayouts({ limit: 10 })
-        .catch((err) => {
-          nextRewardsError ??=
-            err instanceof Error ? err.message : "Failed to load rewards history.";
-          return null;
-        });
+    let nextRewardsError: string | null = null;
+    const rewardsSummaryP = backgroundApi.flashnetGetRewards().catch((err) => {
+      nextRewardsError = err instanceof Error ? err.message : "Failed to load rewards summary.";
+      return null;
+    });
+    const rewardsPayoutsP = backgroundApi.flashnetGetRewardsPayouts({ limit: 10 }).catch((err) => {
+      nextRewardsError ??= err instanceof Error ? err.message : "Failed to load rewards history.";
+      return null;
+    });
 
-      const [flashnet, rewardsSummaryWire, rewardsPayoutsWire] = await Promise.all([
+    try {
+      const [flashnet] = await Promise.all([
         backgroundApi.flashnetGetBalance(),
-        rewardsSummaryP,
-        rewardsPayoutsP,
         loadAssets(),
       ] as const);
-
       setUsdbBalanceFallback(BigInt(flashnet.usdbBalance));
-      setRewardsSummary(rewardsSummaryWire);
-      setRewardsPayouts(rewardsPayoutsWire);
-      setRewardsError(nextRewardsError);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load USDB balances.");
-    } finally {
-      setLoading(false);
     }
+
+    const [rewardsSummaryWire, rewardsPayoutsWire] = await Promise.all([
+      rewardsSummaryP,
+      rewardsPayoutsP,
+    ]);
+    setRewardsSummary(rewardsSummaryWire);
+    setRewardsPayouts(rewardsPayoutsWire);
+    setRewardsError(nextRewardsError);
+    setLoading(false);
   }, [flashnetNetwork, isConnected.SPARK, loadAssets]);
 
   const loadActivity = useCallback(async () => {
@@ -238,7 +245,7 @@ export function Usdb() {
 
       setActivity(items);
     } catch {
-      // Silently handle — not critical
+      // A failed refresh keeps the last known list.
     } finally {
       setActivityLoading(false);
     }
@@ -272,7 +279,7 @@ export function Usdb() {
   }, [usdbAssetView, usdbBalanceFallback]);
 
   const usdbBalanceDisplay = useMemo(
-    () => Number(usdbBalance) / 10 ** USDB_DECIMALS,
+    () => (usdbBalance === null ? null : Number(usdbBalance) / 10 ** USDB_DECIMALS),
     [usdbBalance],
   );
 
@@ -291,6 +298,8 @@ export function Usdb() {
   const recentPayouts = rewardsPayouts?.payouts ?? [];
   const latestPaidPayout =
     recentPayouts.find((p) => p.status === "paid") ?? recentPayouts[0] ?? null;
+  const summaryLoading = loading && !rewardsSummary;
+  const payoutsLoading = loading && !rewardsPayouts;
 
   // ---- Handlers ----
   const handleBack = () => goBack("dashboard");
@@ -354,13 +363,13 @@ export function Usdb() {
 
             <h1 className="text-xl font-bold text-white mb-1">USDB</h1>
 
-            {loading ? (
-              <div className="h-10 w-32 bg-white/10 rounded-lg animate-pulse mt-1" />
+            {loading && usdbBalance === null ? (
+              <Skeleton className="mt-1 h-10 w-32 rounded-lg" />
             ) : (
               <>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-4xl font-bold bg-gradient-headline bg-clip-text text-transparent tabular-nums">
-                    {formatUsdb(usdbBalance)}
+                    {usdbBalance === null ? "—" : formatUsdb(usdbBalance)}
                   </span>
                   <span className="text-sm font-medium text-muted-foreground">USDB</span>
                 </div>
@@ -423,8 +432,18 @@ export function Usdb() {
           {/* ── Activity Tab ─────────────────────────────────── */}
           {tab === "activity" && (
             <div className="space-y-3">
-              {activityLoading ? (
-                <SkeletonListRows />
+              {activity === null ? (
+                activityLoading ? (
+                  <SkeletonListRows />
+                ) : (
+                  <div className="text-center py-10 text-muted-foreground">
+                    <Icon
+                      name="history_toggle_off"
+                      className="text-icon-4xl mb-2 opacity-50 block"
+                    />
+                    <p>Unavailable</p>
+                  </div>
+                )
               ) : activity.length === 0 ? (
                 <div className="text-center py-10 text-muted-foreground">
                   <Icon name="history_toggle_off" className="text-icon-4xl mb-2 opacity-50 block" />
@@ -498,23 +517,35 @@ export function Usdb() {
                     <p className="text-xs font-bold text-white/40 uppercase tracking-wider">
                       Current Rate
                     </p>
-                    <p className="mt-2 text-3xl font-bold text-white">
-                      {currentRewardRatePct !== null ? `${currentRewardRatePct.toFixed(1)}%` : "—"}
-                    </p>
+                    {summaryLoading ? (
+                      <Skeleton className="mt-2 h-9 w-20" />
+                    ) : (
+                      <p className="mt-2 text-3xl font-bold text-white">
+                        {currentRewardRatePct !== null
+                          ? `${currentRewardRatePct.toFixed(1)}%`
+                          : "—"}
+                      </p>
+                    )}
                   </div>
                   <div className="size-12 rounded-2xl bg-primary/10 flex items-center justify-center">
                     <Icon name="trending_up" className="text-primary text-icon-2xl" />
                   </div>
                 </div>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  {rewardsReason
-                    ? rewardsReason
-                    : rewardsSummary
-                      ? `Tracked for ${rewardsSummary.usdbBalanceDisplay} USDB on your Spark account.`
-                      : usdbBalanceDisplay >= 10
-                        ? "Flashnet has not reported a rate for this account yet."
-                        : "Rewards begin once you hold at least 10 USDB."}
-                </p>
+                {summaryLoading ? (
+                  <Skeleton className="mt-3 h-4 w-48" tone="secondary" />
+                ) : (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {rewardsReason
+                      ? rewardsReason
+                      : rewardsSummary
+                        ? `Tracked for ${rewardsSummary.usdbBalanceDisplay} USDB on your Spark account.`
+                        : usdbBalanceDisplay === null
+                          ? "—"
+                          : usdbBalanceDisplay >= 10
+                            ? "Flashnet has not reported a rate for this account yet."
+                            : "Rewards begin once you hold at least 10 USDB."}
+                  </p>
+                )}
                 <p className="mt-2 text-xs text-muted-foreground">
                   Flashnet pays these rewards in BTC, not KaleidoSwap. The rate depends on your
                   24-hour trading volume, can change at any time and is not guaranteed. USDB is
@@ -536,58 +567,90 @@ export function Usdb() {
                   <p className="text-xxs font-bold text-white/35 uppercase tracking-wider">
                     Est. today
                   </p>
-                  <p className="mt-2 text-lg font-bold text-white">
-                    {estimatedSatsToday > 0n ? formatBtcAmount(Number(estimatedSatsToday)) : "—"}
-                  </p>
-                  <p className="mt-1 text-xs text-white/30">
-                    {estimatedSatsToday > 0n
-                      ? formatFiatValue(Number(estimatedSatsToday))
-                      : "Updates from Flashnet"}
-                  </p>
+                  {summaryLoading ? (
+                    <StatSkeleton />
+                  ) : (
+                    <>
+                      <p className="mt-2 text-lg font-bold text-white">
+                        {estimatedSatsToday > 0n
+                          ? formatBtcAmount(Number(estimatedSatsToday))
+                          : "—"}
+                      </p>
+                      <p className="mt-1 text-xs text-white/30">
+                        {estimatedSatsToday > 0n
+                          ? formatFiatValue(Number(estimatedSatsToday))
+                          : "Updates from Flashnet"}
+                      </p>
+                    </>
+                  )}
                 </div>
 
                 <div className="rounded-2xl  bg-white/[0.04] p-4">
                   <p className="text-xxs font-bold text-white/35 uppercase tracking-wider">
                     Latest payout
                   </p>
-                  <p className="mt-2 text-lg font-bold text-white">
-                    {latestPaidPayout ? renderPayoutAmount(latestPaidPayout) : "—"}
-                  </p>
-                  <p className="mt-1 text-xs text-white/30">
-                    {latestPaidPayout
-                      ? formatRewardDate(latestPaidPayout.paidAt || latestPaidPayout.day)
-                      : "Paid daily at 01:00 UTC"}
-                  </p>
+                  {payoutsLoading ? (
+                    <StatSkeleton />
+                  ) : (
+                    <>
+                      <p className="mt-2 text-lg font-bold text-white">
+                        {latestPaidPayout ? renderPayoutAmount(latestPaidPayout) : "—"}
+                      </p>
+                      <p className="mt-1 text-xs text-white/30">
+                        {latestPaidPayout
+                          ? formatRewardDate(latestPaidPayout.paidAt || latestPaidPayout.day)
+                          : "Paid daily at 01:00 UTC"}
+                      </p>
+                    </>
+                  )}
                 </div>
 
                 <div className="rounded-2xl  bg-white/[0.04] p-4">
                   <p className="text-xxs font-bold text-white/35 uppercase tracking-wider">
                     24h volume
                   </p>
-                  <p className="mt-2 text-lg font-bold text-white">
-                    {formatSats(rewardsVolumeToday)}
-                  </p>
-                  <p className="mt-1 text-xs text-white/30">
-                    {rewardsSummary ? `${rewardsSummary.volumeUtcTodaySwapCount} swaps today` : "—"}
-                  </p>
+                  {summaryLoading ? (
+                    <StatSkeleton />
+                  ) : (
+                    <>
+                      <p className="mt-2 text-lg font-bold text-white">
+                        {rewardsSummary ? formatSats(rewardsVolumeToday) : "—"}
+                      </p>
+                      <p className="mt-1 text-xs text-white/30">
+                        {rewardsSummary
+                          ? `${rewardsSummary.volumeUtcTodaySwapCount} swaps today`
+                          : "—"}
+                      </p>
+                    </>
+                  )}
                 </div>
 
                 <div className="rounded-2xl  bg-white/[0.04] p-4">
                   <p className="text-xxs font-bold text-white/35 uppercase tracking-wider">
                     Total loaded
                   </p>
-                  <p className="mt-2 text-lg font-bold text-white">
-                    {recentPayouts.length > 0
-                      ? formatBtcAmount(
-                          Number(recentPayouts.reduce((s, p) => s + parseBigInt(p.payoutSats), 0n)),
-                        )
-                      : "—"}
-                  </p>
-                  <p className="mt-1 text-xs text-white/30">
-                    {recentPayouts.length > 0
-                      ? `${recentPayouts.length} payouts`
-                      : "No payouts yet"}
-                  </p>
+                  {payoutsLoading ? (
+                    <StatSkeleton />
+                  ) : (
+                    <>
+                      <p className="mt-2 text-lg font-bold text-white">
+                        {recentPayouts.length > 0
+                          ? formatBtcAmount(
+                              Number(
+                                recentPayouts.reduce((s, p) => s + parseBigInt(p.payoutSats), 0n),
+                              ),
+                            )
+                          : "—"}
+                      </p>
+                      <p className="mt-1 text-xs text-white/30">
+                        {recentPayouts.length > 0
+                          ? `${recentPayouts.length} payouts`
+                          : rewardsPayouts
+                            ? "No payouts yet"
+                            : "—"}
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -604,7 +667,9 @@ export function Usdb() {
                   ) : null}
                 </div>
 
-                {recentPayouts.length > 0 ? (
+                {payoutsLoading ? (
+                  <SkeletonListRows />
+                ) : recentPayouts.length > 0 ? (
                   <div className="space-y-2">
                     {recentPayouts.map((payout) => {
                       const delegated = parseBigInt(payout.endorsementsPayoutSats);
@@ -661,9 +726,13 @@ export function Usdb() {
                 ) : (
                   <div className="text-center py-8 text-muted-foreground">
                     <Icon name="payments" className="mx-auto mb-2 block text-icon-3xl opacity-40" />
-                    <p className="text-sm">
-                      No payouts yet. Flashnet pays rewards daily at 01:00 UTC.
-                    </p>
+                    {rewardsPayouts ? (
+                      <p className="text-sm">
+                        No payouts yet. Flashnet pays rewards daily at 01:00 UTC.
+                      </p>
+                    ) : (
+                      <p className="text-sm">Unavailable</p>
+                    )}
                   </div>
                 )}
               </div>

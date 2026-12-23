@@ -2,6 +2,7 @@ import { type MiddlewareDeps, withProtocolAdapter } from "@/background/middlewar
 import { scheduleRgbL1VssBackup } from "@/background/vss";
 import {
   fetchTestFaucetInfo,
+  isAlreadyFundedError,
   postTestFaucetDrip,
   testFaucetDripSent,
   type TestFaucetDripRequest,
@@ -62,12 +63,20 @@ export async function runTestFaucetDrip(args: {
   if (request.rgb.length === 0 && !request.btc_address && !request.liquid_address) {
     throw new Error("Nothing to fund: switch RGB to Mutinynet or Liquid to Testnet");
   }
-  const result = await postTestFaucetDrip(request, nostrSecretKeyHex, fetchImpl);
   // Recorded here, not in the popup, so it holds when the popup closes mid-request.
-  if (testFaucetDripSent(result)) {
-    await chrome.storage.local
-      .set({ [STORAGE_KEYS.TEST_FUNDS_LAST_DRIP]: Date.now() })
-      .catch((err: unknown) => log.warn("[TestFaucet] Recording the drip failed:", err));
-  }
+  const result = await postTestFaucetDrip(request, nostrSecretKeyHex, fetchImpl).catch(
+    async (err: unknown) => {
+      // A restored wallet may have claimed before this install.
+      if (isAlreadyFundedError(err)) await recordClaim();
+      throw err;
+    },
+  );
+  if (testFaucetDripSent(result)) await recordClaim();
   return result;
+}
+
+async function recordClaim(): Promise<void> {
+  await chrome.storage.local
+    .set({ [STORAGE_KEYS.TEST_FUNDS_LAST_DRIP]: Date.now() })
+    .catch((err: unknown) => log.warn("[TestFaucet] Recording the drip failed:", err));
 }

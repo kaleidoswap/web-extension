@@ -10,6 +10,7 @@ import { formatSats, formatUsdt } from "./btc-lightning-model";
 import {
   makerAssetOf,
   makerEndpointNetwork,
+  partnerFeeText,
   usesLiquidFees,
   type MakerEstimate,
   type MakerRoute,
@@ -75,6 +76,7 @@ export function MakerSwapReview({
     : sourceDecimals !== undefined
       ? `≈ ${formatSats(estimate.feeSat)}`
       : `${formatSats(estimate.feeSat)} · ${((estimate.feeSat / estimate.debitSat) * 100).toFixed(2)}%`;
+  const partnerFee = partnerFeeText(estimate);
   const etaMinutes = intents ? null : routeEtaMinutes(route, network);
   const lbtcFees = usesLiquidFees(route);
   const footnote =
@@ -182,6 +184,15 @@ export function MakerSwapReview({
             <span className="text-muted-foreground">Swap fee</span>
             <span className="font-medium tabular-nums text-foreground/85">{feeText}</span>
           </div>
+          {partnerFee && (
+            <div
+              className="flex items-center justify-between"
+              data-testid="maker-review-partner-fee"
+            >
+              <span className="text-muted-foreground">{t("makerSwap.partnerFee")}</span>
+              <span className="font-medium tabular-nums text-foreground/85">{partnerFee}</span>
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">{t("makerSwap.etaLabel")}</span>
             <span

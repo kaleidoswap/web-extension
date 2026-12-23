@@ -2,12 +2,9 @@ import { rgbTransportHttpUrls } from "@/lib/transfers/rgb-connection";
 import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { Spinner } from "@/components/shared/spinner";
 import { useTranslation } from "react-i18next";
-import {
-  verifyPasswordArgon2,
-  deriveEncryptionKey,
-  decryptData,
-  computeMnemonicFingerprint,
-} from "@/lib/wallet/crypto";
+import { deriveEncryptionKey, decryptData, computeMnemonicFingerprint } from "@/lib/wallet/crypto";
+import { isPasswordBackoffError, verifyPasswordWithBackoff } from "@/lib/wallet/password-throttle";
+import { usePasswordBackoff } from "@/hooks/use-password-backoff";
 import {
   parsePasskeyCredentialRecord,
   unlockMnemonicWithPasskey,
@@ -2245,6 +2242,8 @@ type UnlockMethod = "password" | "passkey";
 export default function ConfirmationApp() {
   const { t } = useTranslation();
   useDomLocalization();
+  const { isLockedOut: passwordLockedOut, remainingSeconds: passwordBackoffSeconds } =
+    usePasswordBackoff();
   const [popupState, setPopupState] = useState<PopupState>("loading");
   const [confirmationData, setConfirmationData] = useState<ConfirmationData | null>(null);
   const [countdown, setCountdown] = useState(CONFIRMATION_POPUP_AUTO_DENY_MS / 1000);
@@ -2544,7 +2543,7 @@ export default function ConfirmationApp() {
             throw new Error(ERR_NO_PASSWORD_SET);
           }
 
-          const isValid = await verifyPasswordArgon2(password, hash, salt);
+          const isValid = await verifyPasswordWithBackoff(password, hash, salt);
           if (!isValid) {
             throw new Error(ERR_INVALID_PASSWORD);
           }
@@ -2620,7 +2619,13 @@ export default function ConfirmationApp() {
           return;
         }
         setUnlockingWith(null);
-        if (
+        if (isPasswordBackoffError(error)) {
+          setPasswordError(
+            t("common.tryAgainIn", { seconds: Math.max(1, Math.ceil(error.retryAfterMs / 1000)) }),
+          );
+          isProcessingRef.current = false;
+          setPopupState("ready");
+        } else if (
           code === ERR_INVALID_PASSWORD ||
           code === ERR_PASSWORD_REQUIRED ||
           code === ERR_PASSKEY_FAILED
@@ -3001,7 +3006,7 @@ export default function ConfirmationApp() {
                     autoFocus
                     className="pr-10"
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") handleResponse(true);
+                      if (e.key === "Enter" && !passwordLockedOut) handleResponse(true);
                     }}
                   />
                   <button
@@ -3019,6 +3024,14 @@ export default function ConfirmationApp() {
                     />
                   </button>
                 </div>
+                {passwordLockedOut && (
+                  <p
+                    className="text-xs text-danger px-0.5"
+                    data-testid="password-backoff-countdown"
+                  >
+                    {t("common.tryAgainIn", { seconds: passwordBackoffSeconds })}
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -3039,7 +3052,7 @@ export default function ConfirmationApp() {
               variant="default"
               className="flex-1"
               onClick={() => handleResponse(true)}
-              disabled={isProc || !approveArmed}
+              disabled={isProc || !approveArmed || (requiresPassword && passwordLockedOut)}
               title={!approveArmed ? t("confirmation.reviewDelay") : undefined}
             >
               {isProc && unlockingWith !== null ? (

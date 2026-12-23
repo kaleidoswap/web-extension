@@ -1,4 +1,4 @@
-import { isLocalNetworkHost } from "@/lib/runtime/network-safety";
+import { isLocalNetworkHost, resolveHostIpsViaDoh } from "@/lib/runtime/network-safety";
 export { isLocalNetworkHost } from "@/lib/runtime/network-safety";
 import { parseLnUrlPayResponse } from "@getalby/lightning-tools";
 import type { LnUrlPayResponse } from "@getalby/lightning-tools";
@@ -99,6 +99,32 @@ function enforceSafeUrl(url: string, label = "URL"): void {
   if (parsed.protocol === "https:") return;
   if (parsed.protocol === "http:" && parsed.hostname.endsWith(".onion")) return;
   throw new Error(`${label} must use HTTPS (or .onion)`);
+}
+
+/**
+ * Verify that an LNURL host's DNS answers (via DoH) do not resolve to a local
+ * or private network address. Skips `.onion` services (not in public DNS).
+ */
+export async function assertPublicLnurlHost(
+  url: string,
+  options: { resolveHostIps?: (hostname: string) => Promise<string[]> } = {},
+): Promise<void> {
+  enforceSafeUrl(url, "LNURL");
+  const parsed = new URL(url);
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (hostname.endsWith(".onion")) return;
+  const literalIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || hostname.includes(":");
+  if (literalIp) return;
+  const resolveHostIps = options.resolveHostIps ?? resolveHostIpsViaDoh;
+  let ips: string[];
+  try {
+    ips = await resolveHostIps(hostname);
+  } catch {
+    throw new LocalLnurlError(`Could not verify LNURL host ${hostname}`);
+  }
+  if (ips.length === 0 || ips.some(isLocalNetworkHost)) {
+    throw new LocalLnurlError("LNURL host resolves to a local or private network address");
+  }
 }
 
 // ---------------------------------------------------------------------------

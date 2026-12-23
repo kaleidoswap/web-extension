@@ -53,3 +53,25 @@ it("names a collectible's schema instead of RGB20", () => {
   );
   expect(render({ ticker: "USDT", precision: 6 })).toContain("RGB20 · 6 dec");
 });
+it("disables confirmation and offers a lower fee rate when dry run detects a fee shortfall", () => {
+  const html = renderToStaticMarkup(
+    createElement(RgbSendReview, {
+      ...props,
+      decodedRgbInvoice: {},
+      shortfall: {
+        kind: "lower-fee-rate",
+        currentFeeRate: 16,
+        suggestedFeeRate: 3,
+        suggestedFeeSat: 678,
+        colorableSats: 3200,
+        estimatedRequiredSats: 3616,
+        shortfallSats: 416,
+      },
+      onSelectFeeRate: vi.fn(),
+    }),
+  );
+  expect(html).toContain('data-testid="rgb-send-shortfall"');
+  expect(html).toContain("Use 3 sat/vB");
+  expect(html).toContain("confirmation may take longer");
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="rgb-sign-and-send"/);
+});

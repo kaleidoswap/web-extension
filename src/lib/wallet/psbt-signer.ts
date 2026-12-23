@@ -179,9 +179,12 @@ export function newlySignedPsbtInputs(beforeHex: string, afterHex: string): numb
   const opts = { unknown: "ignore", proprietary: "ignore" } as const;
   const before = Transaction.fromPSBT(hexToBytes(beforeHex), opts);
   const after = Transaction.fromPSBT(hexToBytes(afterHex), opts);
+  if (before.inputsLength !== after.inputsLength || before.id !== after.id) {
+    throw new Error("Signed PSBT transaction structure does not match the request");
+  }
   const out: number[] = [];
   for (let i = 0; i < after.inputsLength; i++) {
-    const prev = i < before.inputsLength ? signatureCount(before.getInput(i)) : 0;
+    const prev = signatureCount(before.getInput(i));
     if (signatureCount(after.getInput(i)) > prev) out.push(i);
   }
   return out;

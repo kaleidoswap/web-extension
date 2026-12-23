@@ -328,6 +328,7 @@ export const fr: TranslationSchema = {
   },
 
   common: {
+    tryAgainIn: "Réessayez dans {{seconds}}s",
     appName: "KaleidoSwap",
     close: "Fermer",
     copy: "Copier",
@@ -1730,6 +1731,13 @@ export const fr: TranslationSchema = {
     arriving: "En route vers votre wallet",
     limits: "Limites : {{limits}}",
     feeTerms: "Frais du maker {{fee}}",
+    partnerFee: "Frais partenaire (inclus)",
+    amountTooLow: "Montant trop faible",
+    amountTooHigh: "Montant trop élevé",
+    minimumIs: "Le minimum pour ce swap est de {{limit}}.",
+    maximumIs: "Le maximum pour ce swap est de {{limit}}.",
+    useMinimum: "Utiliser le minimum",
+    useMaximum: "Utiliser le maximum",
     lbtcFeeNotice:
       "Les frais de réseau sont payés en L-BTC : gardez au moins {{amount}} de L-BTC sur votre compte Liquid.",
     lbtcHeld: "Vous en avez {{amount}}.",
@@ -1974,5 +1982,29 @@ export const fr: TranslationSchema = {
     busy: "Demande au faucet…",
     sent: "En route : {{assets}}. Ils apparaîtront dans quelques minutes.",
     nothingSent: "Le faucet n'a rien envoyé.",
+  },
+  whatsNew: {
+    title: "Nouveautés",
+    version: "Version {{version}}",
+    gotIt: "Compris",
+    fullChangelog: "Journal des modifications complet",
+    releases: {
+      v1_0_4: {
+        paymentTerms:
+          "Les paiements Spark et Arkade s'arrêtent si le montant ou le jeton diffère de ce que vous avez confirmé.",
+        refunds:
+          "Swaps : davantage de dépôts bloqués sont remboursables, y compris en USDT sur Liquid.",
+        partnerFee: "Les swaps affichent les frais du partenaire inclus dans le prix.",
+        siteSends:
+          "Les envois demandés par les sites attendent qu'un envoi précédent au résultat incertain soit clarifié.",
+      },
+      v1_0_3: {
+        rgbMainnet: "RGB sur mainnet se connecte à nouveau de façon fiable.",
+        assetDetail: "Le détail d'un actif montre la répartition de votre solde entre les réseaux.",
+        saferSwaps:
+          "Les swaps et les retraits effectuent plus de vérifications avant tout mouvement de fonds.",
+        lnd: "Nœuds LND : les paiements et leur recherche fonctionnent à nouveau.",
+      },
+    },
   },
 };

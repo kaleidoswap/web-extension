@@ -1,4 +1,5 @@
 import type { WalletAccountId } from "@/lib/wallet/accounts";
+import { isLiquidPolicyAsset } from "@/lib/wallet/liquid-assets";
 import type { WalletAccountNetwork } from "@/lib/wallet/networks";
 import {
   BTC_ASSET_PUBKEY,
@@ -10,7 +11,7 @@ import {
 export const LIQUID_TESTNET_USDT_ASSET_ID =
   "b612eb46313a2cd6ebabd8b7a8eed5696e29898b87a43bff41c94f51acef9d73";
 
-const LIQUID_MAINNET_USDT_ASSET_ID =
+export const LIQUID_MAINNET_USDT_ASSET_ID =
   "ce091c998b83c78bb71a632313ba3760f1763d9cfcffae02258ffa9865a37bd2";
 
 /**
@@ -166,7 +167,12 @@ export function trustedAssetLogo(
   network: string | null | undefined,
   assetId: string | null | undefined,
 ): string {
-  if (assetId === "BTC" || (accountId === "SPARK" && assetId === BTC_ASSET_PUBKEY)) {
+  if (
+    assetId === "BTC" ||
+    (accountId === "SPARK" && assetId === BTC_ASSET_PUBKEY) ||
+    // L-BTC is bitcoin: the network badge says Liquid, not the coin.
+    (accountId === "LIQUID" && !!assetId && isLiquidPolicyAsset(assetId))
+  ) {
     return "/icons/crypto/btc.png";
   }
   const known = accountId ? getKnownAsset(accountId, network, assetId) : undefined;

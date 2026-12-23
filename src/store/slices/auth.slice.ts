@@ -15,12 +15,15 @@ import { validatePassword } from "@/lib/wallet/password";
 import {
   generateSalt,
   derivePasswordHash,
-  verifyPasswordArgon2,
   deriveEncryptionKey,
   encryptData,
   decryptData,
   computeMnemonicFingerprint,
 } from "@/lib/wallet/crypto";
+import {
+  isPasswordBackoffError,
+  verifyPasswordWithBackoff,
+} from "@/lib/wallet/password-throttle";
 import {
   createPasskeyCredentialForMnemonic,
   parsePasskeyCredentialRecord,
@@ -252,7 +255,7 @@ export const createAuthSlice: StoreSlice<AuthSlice> = (set, get) => ({
     const hash = stored[STORAGE_KEYS.PASSWORD_HASH];
     const salt = stored[STORAGE_KEYS.PASSWORD_SALT];
     if (!hash || !salt) return false;
-    return verifyPasswordArgon2(password, hash, salt);
+    return verifyPasswordWithBackoff(password, hash, salt);
   },
 
   changePassword: async (currentPassword, newPassword) =>
@@ -271,7 +274,7 @@ export const createAuthSlice: StoreSlice<AuthSlice> = (set, get) => ({
       const currentPasswordSalt = previousSnapshot[STORAGE_KEYS.PASSWORD_SALT];
       if (!currentHash || !currentPasswordSalt) return false;
 
-      const isCurrentPasswordValid = await verifyPasswordArgon2(
+      const isCurrentPasswordValid = await verifyPasswordWithBackoff(
         currentPassword,
         currentHash,
         currentPasswordSalt,
@@ -596,7 +599,7 @@ export const createAuthSlice: StoreSlice<AuthSlice> = (set, get) => ({
     const encryptedJson = stored[STORAGE_KEYS.MASTER_MNEMONIC_ENCRYPTED];
     const mnemonicSalt = stored[STORAGE_KEYS.MASTER_MNEMONIC_SALT];
     if (!hash || !passwordSalt || !encryptedJson || !mnemonicSalt) return null;
-    if (!(await verifyPasswordArgon2(password, hash, passwordSalt))) return null;
+    if (!(await verifyPasswordWithBackoff(password, hash, passwordSalt))) return null;
     const encKey = await deriveEncryptionKey(password, mnemonicSalt);
     const mnemonic = await decryptData(JSON.parse(encryptedJson), encKey);
     const expected = stored[STORAGE_KEYS.MASTER_MNEMONIC_FINGERPRINT];
@@ -705,7 +708,7 @@ export const createAuthSlice: StoreSlice<AuthSlice> = (set, get) => ({
       const passwordSalt = stored[STORAGE_KEYS.PASSWORD_SALT];
       if (!hash || !passwordSalt) return false;
 
-      const isValid = await verifyPasswordArgon2(password, hash, passwordSalt);
+      const isValid = await verifyPasswordWithBackoff(password, hash, passwordSalt);
       if (!isValid) return false;
 
       // Decrypt master mnemonic
@@ -796,6 +799,9 @@ export const createAuthSlice: StoreSlice<AuthSlice> = (set, get) => ({
 
       return true;
     } catch (err) {
+      if (isPasswordBackoffError(err)) {
+        throw err;
+      }
       log.error("[Auth] Unlock failed:", err);
       return false;
     }

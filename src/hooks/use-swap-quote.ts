@@ -79,6 +79,7 @@ export function useSwapQuote(args: UseSwapQuoteArgs): UseSwapQuoteResult {
 
   const [quote, setQuote] = useState<SwapQuoteView | null>(null);
   const [isLoadingQuote, setIsLoadingQuote] = useState(false);
+  const [isQuoteQueued, setIsQuoteQueued] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [quoteSecsLeft, setQuoteSecsLeft] = useState<number | null>(null);
 
@@ -327,6 +328,7 @@ export function useSwapQuote(args: UseSwapQuoteArgs): UseSwapQuoteResult {
   const scheduleQuote = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
+      setIsQuoteQueued(false);
       void requestQuote();
     }, QUOTE_DEBOUNCE_MS);
   }, [requestQuote]);
@@ -359,9 +361,13 @@ export function useSwapQuote(args: UseSwapQuoteArgs): UseSwapQuoteResult {
       return;
     }
 
+    // Without a quote for these inputs the request is as good as under way:
+    // say so through the debounce instead of showing an empty receive side.
+    if (!quoteRef.current) setIsQuoteQueued(true);
     scheduleQuote();
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
+      setIsQuoteQueued(false);
     };
   }, [
     bitcoinUnit,
@@ -402,7 +408,7 @@ export function useSwapQuote(args: UseSwapQuoteArgs): UseSwapQuoteResult {
   return {
     quote,
     quoteRef,
-    isLoadingQuote,
+    isLoadingQuote: isLoadingQuote || isQuoteQueued,
     quoteError,
     quoteSecsLeft,
     requestQuote,

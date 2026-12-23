@@ -48,7 +48,7 @@ export function decimalToBaseUnits(text: string, precision: number): number | nu
 
 /** Format a smallest-unit integer string as a human-readable decimal. */
 export function formatSmallUnits(raw: string, decimals: number, fixedFraction = false): string {
-  if (!/^-?\d+$/.test(raw) || !Number.isInteger(decimals) || decimals < 0) {
+  if (!/^-?\d+$/.test(raw) || !Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
     return "Amount unavailable";
   }
 

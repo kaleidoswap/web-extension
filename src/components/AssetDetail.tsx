@@ -9,16 +9,18 @@ import { isLiquidPolicyAsset } from "@/lib/wallet/liquid-assets";
 import { USDT_MAINNET_CAP, usdtMainnetCap } from "@/lib/wallet/rgb-mainnet";
 import { getRgbL1BalanceBreakdown } from "@/lib/assets/rgb-balance";
 import { Spinner } from "@/components/shared/spinner";
+import { Skeleton } from "@/components/shared/skeleton";
 import { rgbTransferPhase } from "@/lib/transfers/rgb-transfer-phase";
 import { RgbAssetUtxos } from "./rgb/RgbAssetUtxos";
 import { getAccountNetworkLabel } from "@/lib/wallet/networks";
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { toEngineProtocol } from "@/lib/wallet/routing";
 import { useWalletStore } from "@/store/wallet-store";
 import { useNodeData, getOnchainBalance, getLightningBalance } from "@/hooks/use-node-data";
 import { useNetworkBitcoinFormat } from "@/hooks/use-bitcoin-format";
 import { useCopy } from "@/hooks/use-copy";
+import { useGracePeriod } from "@/hooks/use-grace-period";
 import {
   AssetCard,
   AssetIcon,
@@ -113,6 +115,7 @@ export function AssetDetail() {
   const { t } = useTranslation();
   const selectedAsset = useWalletStore((state) => state.selectedAsset);
   const assetInventory = useWalletStore((state) => state.assetInventory);
+  const assetInventoryLoading = useWalletStore((state) => state.assetInventoryLoading);
   const balanceVisible = useWalletStore((state) => state.balanceVisible);
   const setCurrentView = useWalletStore((state) => state.setCurrentView);
   const goBack = useWalletStore((state) => state.goBack);
@@ -352,6 +355,15 @@ export function AssetDetail() {
   const btcTotal = btcHeadlineFormat.unit === "fiat" ? btcHeadline.fiatSats : btcHeadline.totalSats;
   const externalLightningBalanceAvailable =
     hasFreshExternalLightningBalance && externalLightningAggregation.safe;
+  // A total missing a connected account is not the balance. The placeholder
+  // covers the moment the rest take to answer, then gives way to what is known.
+  const isBtcTotalPending =
+    isBitcoin &&
+    ((isRgbAnyConnected && btcBalanceRgb.data === null) ||
+      (isSparkConnected && btcBalanceSpark.data === null) ||
+      (isArkadeConnected && btcBalanceArkade.data === null) ||
+      (isLiquidConnected && btcBalanceLiquid.data === null));
+  const isAwaitingBtcTotal = useGracePeriod(isBtcTotalPending, 4_000);
 
   // ── RGB live balance ──────────────────────────────────────────────────────
   const [rgbLiveBalance, setRgbLiveBalance] = useState<{
@@ -374,10 +386,22 @@ export function AssetDetail() {
     }
   }, [isRgbAsset, isRgbAnyConnected, setCurrentView]);
 
+  // The asset the live balance on screen belongs to. The inventory rebuilds
+  // its balance objects on every reload, which re-runs the effect below: for
+  // the same asset that is a quiet refresh, not a return to the loading state.
+  const liveBalanceAssetRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (isBitcoin || !selectedAssetId || !isRgbAsset || !isCanonicalRgbAssetId(selectedAssetId)) {
+      liveBalanceAssetRef.current = null;
+      setRgbLiveBalance(null);
       setIsBalanceLoading(false);
       return;
+    }
+    const isNewAsset = liveBalanceAssetRef.current !== selectedAssetId;
+    if (isNewAsset) {
+      liveBalanceAssetRef.current = selectedAssetId;
+      setRgbLiveBalance(null);
     }
     let cancelled = false;
 
@@ -441,11 +465,11 @@ export function AssetDetail() {
       } catch {
         setFallbackBalance();
       } finally {
-        if (!cancelled && showLoading) setIsBalanceLoading(false);
+        if (!cancelled) setIsBalanceLoading(false);
       }
     };
 
-    void loadRgbBalance(true);
+    void loadRgbBalance(isNewAsset);
     const intervalId = window.setInterval(() => void loadRgbBalance(false), 30_000);
 
     return () => {
@@ -482,12 +506,17 @@ export function AssetDetail() {
   const rgbReserved = isRgbL1Asset
     ? getRgbL1BalanceBreakdown(rgbBal, rgbPendingOnchainIncoming).reserved
     : 0;
+  // Reopened on this screen, the popup has the asset it was showing but not yet
+  // the inventory behind it: that is a balance still to come, not a zero.
   const accountAssetBalance = Number(
     selectedAssetView?.balance?.spendable ??
       selectedAssetView?.balance?.available ??
       selectedAssetView?.balance?.total ??
+      selectedAsset?.balance?.spendable ??
       0,
   );
+  const isAssetBalancePending =
+    isBalanceLoading || (!isBitcoin && !isRgbAsset && !selectedAssetView && assetInventoryLoading);
 
   // ── Formatting ────────────────────────────────────────────────────────────
 
@@ -584,6 +613,10 @@ export function AssetDetail() {
 
   // ── BTC activity ──────────────────────────────────────────────────────────
   const [btcActivity, setBtcActivity] = useState<BtcActivityItem[]>([]);
+  // Each load takes a number; only the latest may publish. Without it a slow
+  // load for the asset just left could land on top of the one now on screen.
+  const activityRun = useRef(0);
+
   const [isBtcActivityLoading, setIsBtcActivityLoading] = useState(isBitcoin);
   const [btcActivityError, setBtcActivityError] = useState<string | null>(null);
   const [btcActivityFilter, setBtcActivityFilter] = useState<BtcActivityFilter>("all");
@@ -591,6 +624,7 @@ export function AssetDetail() {
   const loadBtcActivity = useCallback(async () => {
     if (!isBitcoin) return;
 
+    const run = ++activityRun.current;
     setIsBtcActivityLoading(true);
     setBtcActivityError(null);
 
@@ -727,6 +761,7 @@ export function AssetDetail() {
       setBtcActivityError("Failed to load Bitcoin activity");
     }
 
+    if (run !== activityRun.current) return;
     setBtcActivity(items);
     setIsBtcActivityLoading(false);
   }, [
@@ -748,10 +783,12 @@ export function AssetDetail() {
     setBtcActivityFilter("all");
     setAssetActivityFilter("all");
     setRgbPendingOnchainIncoming(0);
+    setRgbActivity([]);
   }, [selectedAssetId]);
 
   const loadRgbActivity = useCallback(async () => {
     if (isBitcoin || !selectedAssetId || !selectedAssetProtocol) return;
+    const run = ++activityRun.current;
     setIsActivityLoading(true);
     setActivityError(null);
 
@@ -801,6 +838,7 @@ export function AssetDetail() {
         return 0;
       });
 
+      if (run !== activityRun.current) return;
       setRgbActivity(items);
       setIsActivityLoading(false);
       return;
@@ -925,6 +963,7 @@ export function AssetDetail() {
       return 0;
     });
 
+    if (run !== activityRun.current) return;
     setRgbActivity(items);
     setRgbPendingOnchainIncoming(pendingOnchainIncoming);
     setIsActivityLoading(false);
@@ -1071,9 +1110,13 @@ export function AssetDetail() {
               </div>
               <h1 className="mb-1 text-xl font-bold text-foreground">Bitcoin</h1>
               <div className="flex max-w-full items-center gap-2">
-                <span className="min-w-0 truncate bg-gradient-headline bg-clip-text text-4xl font-bold tabular-nums text-transparent">
-                  {balanceVisible ? bitcoinParts.amount : "••••••"}
-                </span>
+                {balanceVisible && isAwaitingBtcTotal ? (
+                  <Skeleton className="h-10 w-36 rounded-lg" />
+                ) : (
+                  <span className="min-w-0 truncate bg-gradient-headline bg-clip-text text-4xl font-bold tabular-nums text-transparent">
+                    {balanceVisible ? bitcoinParts.amount : "••••••"}
+                  </span>
+                )}
                 <button
                   type="button"
                   aria-label="Switch Bitcoin unit"
@@ -1107,10 +1150,10 @@ export function AssetDetail() {
                 balanceVisible={balanceVisible}
                 className={cn(
                   "mt-4",
-                  isBalanceLoading && balanceVisible && "asset-balance-loading",
+                  isAssetBalancePending && balanceVisible && "asset-balance-loading",
                 )}
               />
-              {isBalanceLoading && balanceVisible && (
+              {isAssetBalancePending && balanceVisible && (
                 <div
                   role="status"
                   aria-label="Loading asset balance"
@@ -1330,7 +1373,7 @@ export function AssetDetail() {
               />
             )}
 
-          {!isBitcoin && !isRgbAsset && !isBalanceLoading && balanceVisible && (
+          {!isBitcoin && !isRgbAsset && !isAssetBalancePending && balanceVisible && (
             <AssetBalanceBreakdown
               rows={[
                 {
@@ -1430,14 +1473,14 @@ export function AssetDetail() {
             isRgbAsset={isRgbAsset}
             assetTicker={assetTicker}
             formatBtc={formatBtc}
-            isBtcActivityLoading={isBtcActivityLoading}
+            isBtcActivityLoading={isBtcActivityLoading && btcActivity.length === 0}
             btcActivityError={btcActivityError}
             filteredBtcActivity={filteredBtcActivity}
             availableBtcActivityFilters={availableBtcActivityFilters}
             btcActivityFilter={btcActivityFilter}
             onBtcFilterChange={setBtcActivityFilter}
             onRefreshBtc={loadBtcActivity}
-            isActivityLoading={isActivityLoading}
+            isActivityLoading={isActivityLoading && rgbActivity.length === 0}
             activityError={activityError}
             filteredRgbActivity={filteredRgbActivity}
             availableAssetActivityFilters={availableAssetActivityFilters}

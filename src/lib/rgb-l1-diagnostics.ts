@@ -57,10 +57,14 @@ function num(value: unknown): number | null | undefined {
 export function safeEndpoint(raw: string): string {
   try {
     const url = new URL(raw);
-    return `${url.protocol}//${url.host}${url.pathname}`;
+    if (url.host && /^(?:https?|wss?|rpcs?|tcp|ssl):$/i.test(url.protocol)) {
+      return `${url.protocol}//${url.host}${url.pathname}`;
+    }
   } catch {
-    return redactSensitive(raw);
+    /* fall through to credential-stripped redaction */
   }
+  const stripped = raw.replace(/[^/\s@]+@/, "<REDACTED>@");
+  return redactSensitive(stripped);
 }
 
 /** First 8 and last 6 characters; enough to match a row, not to reuse the id. */

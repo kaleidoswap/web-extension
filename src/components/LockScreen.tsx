@@ -1,6 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { LockMark } from "@/components/shared/LockMark";
+import { armUnlockReveal, disarmUnlockReveal, nextPaint, shake } from "@/components/shared/motion";
 import { Spinner } from "@/components/shared/spinner";
-import { Trans } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
+import { usePasswordBackoff } from "@/hooks/use-password-backoff";
+import { isPasswordBackoffError } from "@/lib/wallet/password-throttle";
 import { log } from "@/lib/log";
 import { useWalletStore } from "@/store/wallet-store";
 import {
@@ -17,7 +21,6 @@ import {
   Input,
   PageShell,
   useToast,
-  KaleidoswapMark,
 } from "kaleido-ui";
 import { unlockWalletWithMnemonic } from "@/lib/runtime/background-api-protocol";
 import { getVersionLabel } from "@/lib/diagnostics";
@@ -57,6 +60,9 @@ export function LockScreen() {
   const handleWalletStateChanged = useWalletStore((state) => state.handleWalletStateChanged);
   const { toast } = useToast();
 
+  const { t } = useTranslation();
+  const { isLockedOut: passwordLockedOut, remainingSeconds: passwordBackoffSeconds } =
+    usePasswordBackoff();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -67,6 +73,13 @@ export function LockScreen() {
   const [resetConfirmText, setResetConfirmText] = useState("");
   const showPasswordUnlock = !passkeyWallet && (!passkeyEnabled || showPasswordFallback);
   const claimsAwaitingUnlock = useClaimsAwaitingUnlock();
+  const tileRef = useRef<HTMLDivElement>(null);
+  const passwordFieldRef = useRef<HTMLDivElement>(null);
+
+  const rejectUnlock = () => {
+    shake(tileRef.current);
+    shake(passwordFieldRef.current);
+  };
 
   const closeResetConfirm = () => {
     setShowResetConfirm(false);
@@ -84,6 +97,7 @@ export function LockScreen() {
   };
 
   const handleUnlock = async () => {
+    if (passwordLockedOut) return;
     if (!password) {
       setError("Please enter your password");
       return;
@@ -91,8 +105,11 @@ export function LockScreen() {
 
     setIsUnlocking(true);
     setError("");
+    armUnlockReveal(tileRef.current);
 
     try {
+      // Argon2 holds the main thread, so let the busy state reach the screen first.
+      await nextPaint();
       // Verify password and decrypt mnemonic in the popup process.
       // hash-wasm (Argon2id) works reliably here; the service worker
       // cannot run WASM in all environments (WASM hangs in some Chrome builds).
@@ -110,11 +127,19 @@ export function LockScreen() {
       } else {
         setError("Incorrect password");
         setPassword("");
+        rejectUnlock();
       }
     } catch (err) {
-      setError("Couldn't unlock the wallet. Close and reopen the extension, then try again.");
-      log.error("Unlock error:", err);
+      if (isPasswordBackoffError(err)) {
+        setError(
+          t("common.tryAgainIn", { seconds: Math.max(1, Math.ceil(err.retryAfterMs / 1000)) }),
+        );
+      } else {
+        setError("Couldn't unlock the wallet. Close and reopen the extension, then try again.");
+        log.error("Unlock error:", err);
+      }
     } finally {
+      disarmUnlockReveal();
       setIsUnlocking(false);
     }
   };
@@ -122,6 +147,7 @@ export function LockScreen() {
   const handlePasskeyUnlock = async () => {
     setIsPasskeyUnlocking(true);
     setError("");
+    armUnlockReveal(tileRef.current);
 
     try {
       if (passkeyWallet) {
@@ -139,6 +165,7 @@ export function LockScreen() {
         }
       } else {
         setError("Passkey unlock failed");
+        rejectUnlock();
         toast({
           title: "Passkey unlock failed",
           description: passkeyWallet
@@ -148,6 +175,7 @@ export function LockScreen() {
         });
       }
     } finally {
+      disarmUnlockReveal();
       setIsPasskeyUnlocking(false);
     }
   };
@@ -155,15 +183,12 @@ export function LockScreen() {
   return (
     <PageShell fullHeight={false} centered={false}>
       <div className="mx-auto flex h-full w-full max-w-md flex-col justify-center gap-8 px-5 py-5">
-        <div className="flex flex-col items-center text-center animate-in fade-in zoom-in duration-700">
-          <div className="relative mb-7">
-            <div className="logo-glow-pulse pointer-events-none absolute left-1/2 top-1/2 size-32 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/30 blur-3xl" />
-            <div className="relative size-20 rounded-3xl bg-card shadow-sm flex items-center justify-center overflow-hidden">
-              <KaleidoswapMark className="size-12" />
-            </div>
+        <div className="flex flex-col items-center text-center">
+          <div className="mb-7 animate-in fade-in zoom-in-90 duration-300">
+            <LockMark ref={tileRef} busy={isUnlocking || isPasskeyUnlocking} />
           </div>
 
-          <h1 className="mb-1 text-3xl font-extrabold tracking-tight text-foreground">
+          <h1 className="mb-1 text-3xl font-extrabold tracking-tight text-foreground animate-in fade-in slide-in-from-bottom-2 duration-300 delay-150 fill-mode-both">
             {isFirstTime ? "Welcome" : "Welcome Back"}
           </h1>
         </div>
@@ -174,7 +199,7 @@ export function LockScreen() {
               Unlock the wallet to receive the funds from your swap.
             </InfoPanel>
           )}
-          <div className="w-full bg-card rounded-3xl shadow-inner p-5 animate-in fade-in slide-in-from-bottom-12 duration-700 delay-300">
+          <div className="w-full bg-card rounded-3xl shadow-inner p-5 animate-in fade-in slide-in-from-bottom-4 duration-500 delay-150 fill-mode-both">
             <form
               className="space-y-4"
               onSubmit={(e) => {
@@ -207,7 +232,7 @@ export function LockScreen() {
 
               {showPasswordUnlock ? (
                 <>
-                  <div className="relative">
+                  <div ref={passwordFieldRef} className="relative">
                     <Input
                       type={showPassword ? "text" : "password"}
                       value={password}
@@ -241,13 +266,18 @@ export function LockScreen() {
                     type="submit"
                     variant={passkeyEnabled ? "surface" : "cta"}
                     size={passkeyEnabled ? "lg" : "cta"}
-                    disabled={isUnlocking || isPasskeyUnlocking || !password}
+                    disabled={isUnlocking || isPasskeyUnlocking || !password || passwordLockedOut}
                     className="w-full"
                   >
                     {isUnlocking ? (
                       <div className="flex items-center justify-center gap-2">
                         <Spinner size="sm" tone="inverse" />
                         <span>Unlocking...</span>
+                      </div>
+                    ) : passwordLockedOut ? (
+                      <div className="flex items-center justify-center gap-2">
+                        <Icon name="hourglass_top" className="text-icon-xl" />
+                        <span>{t("common.tryAgainIn", { seconds: passwordBackoffSeconds })}</span>
                       </div>
                     ) : (
                       <div className="flex items-center justify-center gap-2">
@@ -273,9 +303,11 @@ export function LockScreen() {
                 </div>
               ) : null}
 
-              {error && (
+              {(passwordLockedOut || error) && (
                 <AlertBanner variant="error" className="bg-danger/10">
-                  {error}
+                  {passwordLockedOut
+                    ? t("common.tryAgainIn", { seconds: passwordBackoffSeconds })
+                    : error}
                 </AlertBanner>
               )}
             </form>

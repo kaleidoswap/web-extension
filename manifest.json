@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "KaleidoSwap",
-  "version": "1.0.3",
-  "version_name": "1.0.3",
+  "version": "1.0.4",
+  "version_name": "1.0.4",
   "description": "KaleidoSwap \u2014 multi-network Bitcoin wallet",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3Io4JgFTk0BRLmppTjNfbVXF9ymgKvWLE3cIslb/WPzEIxAmY/YfYBUkR/J9/tCOBcB/QXLvz5EIyI/OiVV9ljHS99dXxkzKTcC+E9Ykt+7mAbnD2XIXduDBrsAExmZ1Aie4VvpoT2eT8m1dQmv5wjjpj0NfS6FFmcZTPUEbrHHz1e1HFwx7KbSSV9eh4lbXZ+Wbdgq2bg8RisQo30HnajLxGn6hCWxYkQjFQcITtuq0tySufZAmba4HKnEWH+VE1/gKyG8/q6OB1tKz2mBtmWCx5pf3YtanNeGcnkXVcpR7k2XOH0Z6LVS4x1Wt+NOSjxhQp+Y1e/NkJQB1ebQYqwIDAQAB",
   "permissions": [

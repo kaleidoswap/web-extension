@@ -328,7 +328,7 @@ export function StaticAccountReceive({
       <div className="flex flex-col items-center gap-3">
         <div
           className={cn(
-            "relative flex flex-col items-center rounded-2xl border-2 bg-white p-2 transition-all",
+            "relative flex flex-col items-center overflow-hidden rounded-2xl border-2 bg-white p-2 transition-all",
             qrNetwork.qrBorder,
           )}
           style={qrNetwork.qrGlow}
@@ -338,6 +338,13 @@ export function StaticAccountReceive({
             size={200}
             logoSrc={qrNetworkLogo(activeAddress?.network)}
           />
+          {!isInvoicePaid && (
+            <div
+              key={paymentQrValue}
+              aria-hidden
+              className="qr-sweep pointer-events-none absolute inset-x-1 top-0 h-14 bg-gradient-to-b from-transparent via-primary/25 to-transparent"
+            />
+          )}
           {isInvoicePaid && <PaidOverlay />}
         </div>
         {(() => {
@@ -776,6 +783,10 @@ export function DepositInvoiceGeneration(props: DepositInvoiceGenerationExtended
     setRgbExpirySeconds?: (value: number) => void;
     rgbMinConfirmations?: number;
     setRgbMinConfirmations?: (value: number) => void;
+    rgbQuota?: number;
+    setRgbQuota?: (value: number) => void;
+    rgbAmountPolicy?: "Whatever" | "Exact" | "AtLeast";
+    setRgbAmountPolicy?: (value: "Whatever" | "Exact" | "AtLeast") => void;
     rgbInvoiceExpiresAt?: number | null;
     detectedAsset?: { id: string; ticker: string; name: string } | null;
   };
@@ -828,6 +839,10 @@ export function DepositInvoiceGeneration(props: DepositInvoiceGenerationExtended
   const setRgbExpirySeconds = genExt.setRgbExpirySeconds ?? (() => {});
   const rgbMinConfirmations = genExt.rgbMinConfirmations ?? RGB_RECEIVE_MIN_CONFIRMATIONS;
   const setRgbMinConfirmations = genExt.setRgbMinConfirmations ?? (() => {});
+  const rgbQuota = genExt.rgbQuota ?? 1;
+  const setRgbQuota = genExt.setRgbQuota ?? (() => {});
+  const rgbAmountPolicy = genExt.rgbAmountPolicy ?? "Whatever";
+  const setRgbAmountPolicy = genExt.setRgbAmountPolicy ?? (() => {});
   const rgbInvoiceExpiresAt = genExt.rgbInvoiceExpiresAt ?? null;
 
   const isBtc = selectedAssetId === BTC_ASSET_ID;
@@ -1338,6 +1353,41 @@ export function DepositInvoiceGeneration(props: DepositInvoiceGenerationExtended
               }
               setAmount(rgbRequestAmountInput(req));
             }}
+            hideQuickAmount={
+              (selectedAsset as { collectibleSchema?: string } | undefined)?.collectibleSchema ===
+              "Uda"
+            }
+            expirySeconds={rgbExpirySeconds}
+            minConfirmations={rgbMinConfirmations}
+            quota={rgbQuota}
+            amountPolicy={rgbAmountPolicy}
+            onQuickOptions={(req, next) => {
+              setAddress("");
+              setRecipientId("");
+              if (isNewRgbAsset && setNewAssetId && !rgbReceiveUsdt) {
+                setNewAssetId(req.assetId ?? "");
+              }
+              setUsePrivacy(!req.witness);
+              setRgbExpirySeconds(next.expirySeconds);
+              setRgbMinConfirmations(next.minConfirmations);
+              if (next.quota != null) setRgbQuota(next.quota);
+              if (next.amountPolicy != null) setRgbAmountPolicy(next.amountPolicy);
+              setAmount(rgbRequestAmountInput(req));
+              setQuickCreatePending(true);
+            }}
+            onQuickAmount={(req, nextAmount) => {
+              setAddress("");
+              setRecipientId("");
+              if (isNewRgbAsset && setNewAssetId && !rgbReceiveUsdt) {
+                setNewAssetId(req.assetId ?? "");
+              }
+              setUsePrivacy(!req.witness);
+              if (req.minConfirmations > 0) {
+                setRgbMinConfirmations(req.minConfirmations);
+              }
+              setAmount(nextAmount);
+              setQuickCreatePending(true);
+            }}
           >
             {!address ? (
               <RgbReceiveForm
@@ -1363,6 +1413,14 @@ export function DepositInvoiceGeneration(props: DepositInvoiceGenerationExtended
                 onExpiryChange={setRgbExpirySeconds}
                 minConfirmations={rgbMinConfirmations}
                 onMinConfirmationsChange={setRgbMinConfirmations}
+                quota={rgbQuota}
+                onQuotaChange={setRgbQuota}
+                amountPolicy={rgbAmountPolicy}
+                onAmountPolicyChange={setRgbAmountPolicy}
+                isCollectible={
+                  (selectedAsset as { collectibleSchema?: string } | undefined)
+                    ?.collectibleSchema === "Uda"
+                }
                 usePrivacy={usePrivacy}
                 setUsePrivacy={setUsePrivacy}
                 colorableUtxoCount={colorableUtxoCount}

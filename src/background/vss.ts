@@ -92,6 +92,7 @@ const BACKUP_DEBOUNCE_MS = 4000;
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
 let configuredTarget: VssTarget | null = null;
 let walletRevision = 0;
+let sessionRevision = 0;
 
 export const RGB_VSS_RETRY_ALARM = "rgbL1VssRetry";
 const RETRY_MINUTES = [1, 5, 15, 60];
@@ -159,9 +160,12 @@ async function uploadRgbState(
 ): Promise<{ serverVersion: number | null }> {
   const revision = walletRevision;
   const { serverVersion } = await adapter.vssBackup!();
+  if (revision !== walletRevision) {
+    return { serverVersion };
+  }
   await updateRgbBackupSync({ failures: 0, owed: false });
   if (configuredTarget) await setRgbUploadsHeld(configuredTarget.network, false);
-  if (revision === walletRevision) await setRetryAlarm(null);
+  await setRetryAlarm(null);
   return { serverVersion };
 }
 
@@ -204,17 +208,23 @@ function connectedAdapter(protocolManager: ProtocolManager): VssCapableAdapter |
   }
 }
 
-/** Invalidate callbacks that still refer to the previous server or wallet. */
-export function suspendRgbL1VssBackup(): void {
+/** Clear active backup target and invalidate in-flight upload callbacks. */
+function clearBackupTarget(): void {
   walletRevision++;
   if (backupTimer) clearTimeout(backupTimer);
   backupTimer = null;
   configuredTarget = null;
 }
 
+/** Invalidate callbacks that still refer to the previous server or wallet. */
+export function suspendRgbL1VssBackup(): void {
+  sessionRevision++;
+  clearBackupTarget();
+}
+
 function setRgbL1VssBackupTarget(target: VssTarget): void {
   if (configuredTarget?.label === target.label) return;
-  suspendRgbL1VssBackup();
+  clearBackupTarget();
   configuredTarget = target;
 }
 
@@ -412,7 +422,7 @@ export async function configureRgbL1VssBackup(args: {
   try {
     const adapter = args.protocolManager.getAdapter("RGB_L1") as unknown as VssCapableAdapter;
     if (!adapter?.isConnected?.()) {
-      suspendRgbL1VssBackup();
+      clearBackupTarget();
       clearRgbCopyContext();
       if (args.required) throw new Error("RGB wallet is disconnected");
       return null;
@@ -420,7 +430,7 @@ export async function configureRgbL1VssBackup(args: {
     const { privateKey: signingKeyHex, publicKey } = deriveVssSigningKey(args.mnemonic);
     await setRgbCopyContext(signingKeyHex, args.network);
     if (args.vssEnabled === false) {
-      suspendRgbL1VssBackup();
+      clearBackupTarget();
       await adapter.disableVssBackup?.();
       return null;
     }
@@ -438,7 +448,7 @@ export async function configureRgbL1VssBackup(args: {
     log.info("[VSS] RGB-L1 cloud backup configured");
     return storeId;
   } catch (err) {
-    suspendRgbL1VssBackup();
+    clearBackupTarget();
     if (args.required) throw err;
     log.warn("[VSS] RGB-L1 backup configuration failed (continuing):", err);
     return null;
@@ -467,6 +477,7 @@ export async function updateRgbL1VssSettings(
   }
   suspendRgbL1VssBackup();
   return enqueueRgbLifecycleOperation(async () => {
+    const session = sessionRevision;
     const stored = await chrome.storage.local.get(STORAGE_KEYS.PROTOCOLS);
     const previous = stored[STORAGE_KEYS.PROTOCOLS]?.rgbL1 ?? {};
     const enabled = "enabled" in change ? change.enabled : previous.vssEnabled !== false;
@@ -493,6 +504,9 @@ export async function updateRgbL1VssSettings(
       } else if (connected) {
         await adapter?.disableVssBackup?.();
       }
+      if (session !== sessionRevision) {
+        throw new Error("Wallet session changed while updating backup settings");
+      }
       await updateStoredProtocols((protocols) => {
         const next = { ...protocols.rgbL1, vssEnabled: enabled } as Record<string, unknown>;
         if (url) next.vssServerUrl = url;
@@ -501,8 +515,9 @@ export async function updateRgbL1VssSettings(
         protocols.rgbL1 = next;
       });
     } catch (error) {
-      // A rejected settings change leaves the previous preference in effect.
-      if (connected && mnemonic) {
+      // A rejected settings change leaves the previous preference in effect,
+      // unless the wallet locked or reset in the meantime.
+      if (connected && mnemonic && session === sessionRevision) {
         await configureRgbL1VssBackup({
           protocolManager,
           mnemonic,
@@ -513,6 +528,7 @@ export async function updateRgbL1VssSettings(
       }
       throw error;
     }
+    if (session !== sessionRevision) return;
     await chrome.storage.local.remove(STORAGE_KEYS.RGB_L1_VSS_LAST_BACKUP);
     if (!enabled) await setRetryAlarm(null);
     if (storeId) scheduleRgbL1VssBackup(protocolManager, "seedEmptyServer");

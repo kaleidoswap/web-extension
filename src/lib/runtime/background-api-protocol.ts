@@ -845,6 +845,10 @@ export async function createRgbInvoice(
   assignment?: { type: "Fungible"; value: number },
   durationSeconds?: number,
   minConfirmations?: number,
+  options?: {
+    quota?: number;
+    receiveAmountPolicy?: "Whatever" | "Exact" | "AtLeast";
+  },
 ): Promise<Record<string, unknown>> {
   return sendMessage<Record<string, unknown>>("CREATE_RGB_INVOICE_INTERNAL", {
     assetId,
@@ -852,6 +856,10 @@ export async function createRgbInvoice(
     assignment,
     durationSeconds: durationSeconds || 3600,
     minConfirmations: minConfirmations ?? 1,
+    ...(options?.quota && options.quota > 1 ? { quota: options.quota } : {}),
+    ...(options?.receiveAmountPolicy && options.receiveAmountPolicy !== "Whatever"
+      ? { receiveAmountPolicy: options.receiveAmountPolicy }
+      : {}),
   });
 }
 
@@ -2636,7 +2644,7 @@ export async function recoverMakerV2Swaps(): Promise<MakerV2RecoveryReport> {
 /** Refund a funded submarine swap to this wallet's own address on its lockup chain. */
 export async function refundMakerV2Submarine(
   id: string,
-  review?: { confirmed: true; maxFeeSatPerVb: number },
+  review?: { confirmed: true; maxFeeSatPerVb?: number },
 ): Promise<MakerV2RefundOutcome> {
   return sendMessage<MakerV2RefundOutcome>("MAKER_V2_REFUND_SUBMARINE", { id, ...review });
 }

@@ -130,6 +130,7 @@ import {
   isRgbReverse,
   isSelfRefundableLockup,
   isSubmarineActive,
+  settlesOnChain,
   loadMakerV2Config,
   loadMakerV2Swaps,
   markMakerV2SwapFunded,
@@ -770,13 +771,15 @@ async function refundOnce(
   // Unless the claim is dead: the maker's lockup it spends is gone (refunded
   // by the maker, or lost) and the chain never took the claim.
   if (isChain(record) && record.claimTxid && !record.refundTxid) {
-    if (!(options.userConfirmed && isChainClaimDead(record))) {
+    const approved = options.userConfirmed || record.refundApprovedAt;
+    if (!(approved && isChainClaimDead(record))) {
       throw new Error(`swap ${id} has a claim out — it is settled by the claim, not refunded`);
     }
     const claimEsplora = await (recordClaimChain(record) === "bitcoin"
       ? bitcoinEsploraFor(recordNetwork(record))
       : liquidEsploraFor(recordNetwork(record)));
-    if (await esploraHasTx(claimEsplora, record.claimTxid)) {
+    // Throws when the chain cannot be read: only "not found" is absent.
+    if ((await esploraTxState(claimEsplora, record.claimTxid)) !== "unknown") {
       throw new Error(`swap ${id}: its claim ${record.claimTxid} is on chain — it is not refunded`);
     }
   }
@@ -829,7 +832,7 @@ async function refundOnce(
       await reconcileBitcoinFunding(record);
       record = (await getMakerV2SwapRecord(id)) ?? record;
     }
-    const spend = await assetLockupSpend(record, esploraUrl);
+    const spend = await ownLockupSpend(record, esploraUrl);
     if (spend.state === "spent") {
       await updateMakerV2Swap(id, {
         ownLockupSpender: spend.txid,
@@ -859,12 +862,15 @@ async function refundOnce(
       (isChain(record) ? CHAIN_REFUNDABLE_STATUSES : SUBMARINE_REFUNDABLE_STATUSES).has(
         canonicalWireStatus(status),
       ));
-  // An asset lockup is not settled on the maker's word: the chain says
+  // A lockup is not settled on the maker's word: the chain says
   // whether the maker took it. Taken (confirmed) ends the swap; still there
   // under a "claimed" maker leaves the timeout refund open.
   let settledButUnspent = false;
-  if (isAssetSubmarine(record) && !failedByMaker) {
-    const spend = await assetLockupSpend(record, esploraUrl);
+  if (
+    !failedByMaker &&
+    (isAssetSubmarine(record) || (status === "transaction.claimed" && settlesOnChain(record)))
+  ) {
+    const spend = await ownLockupSpend(record, esploraUrl);
     if (spend.state === "spent") {
       if (spend.confirmed && !record.lockupClaimedAt) {
         await updateMakerV2Swap(id, {
@@ -872,7 +878,7 @@ async function refundOnce(
           lockupUnspentSeenAt: undefined,
           lastError: undefined,
         });
-        settleLog.info("asset lockup claimed on chain", { id, spender: spend.txid });
+        settleLog.info("lockup claimed on chain", { id, spender: spend.txid });
       }
       return { state: "not-refundable", status };
     }
@@ -1131,7 +1137,7 @@ export async function previewMakerV2Refund(
   if (!own || typeof own.value !== "number") {
     return { state: "not-refundable", reason: "the lockup is not on this wallet's Esplora" };
   }
-  const spend = await assetLockupSpend(record, esploraUrl);
+  const spend = await ownLockupSpend(record, esploraUrl);
   if (spend.state === "spent") {
     return { state: "not-refundable", reason: "the lockup is already spent" };
   }
@@ -1322,8 +1328,8 @@ async function ownLockupOutput(
   };
 }
 
-/** Whether the chain shows an asset lockup spent, and by what. */
-async function assetLockupSpend(
+/** Whether the chain shows this wallet's lockup spent, and by what. */
+async function ownLockupSpend(
   record: MakerV2SwapRecord,
   esploraUrl: string,
 ): Promise<
@@ -3559,7 +3565,7 @@ export async function makerV2TipForListing(): Promise<MakerV2ChainTip[] | null> 
       isRefundActive(record) &&
       (isSelfRefundableLockup(record) || isAssetLockup(record)) &&
       (Boolean(record.status && unpaidLiveStatuses(record).has(record.status)) ||
-        (isAssetSubmarine(record) && Boolean(record.lockupUnspentSeenAt))) &&
+        (settlesOnChain(record) && Boolean(record.lockupUnspentSeenAt))) &&
       submarineTimeoutHeight(record) !== undefined
     ) {
       const chain = recordChain(record);
@@ -3593,6 +3599,26 @@ async function activeSwaps(): Promise<MakerV2SwapRecord[]> {
   return Object.values(await loadMakerV2Swaps()).filter(
     (record) => isSubmarineActive(record) || isReverseActive(record) || isChainActive(record),
   );
+}
+
+/**
+ * Whether the user approved a refund in place of this chain swap's claim and
+ * the chain does not know the claim. A claim that is out, or a chain that
+ * cannot be read, keeps the claim followed.
+ */
+async function approvedRefundReplacesClaim(record: MakerV2SwapRecord): Promise<boolean> {
+  if (!record.claimTxid || !record.refundApprovedAt || !isChainRefundAwaitingUser(record)) {
+    return false;
+  }
+  try {
+    const network = recordNetwork(record);
+    const esploraUrl = await (recordClaimChain(record) === "bitcoin"
+      ? bitcoinEsploraFor(network)
+      : liquidEsploraFor(network));
+    return (await esploraTxState(esploraUrl, record.claimTxid)) === "unknown";
+  } catch {
+    return false;
+  }
 }
 
 /** Arm the watcher if any swap needs watching. Safe to call repeatedly. */
@@ -3634,7 +3660,11 @@ export async function handleMakerV2WatchAlarm(deps: MakerV2SettleDeps): Promise<
     for (const record of swaps) {
       // A chain swap with a refund out follows the refund, even with a dead claim.
       const claims =
-        isReverse(record) || (isChain(record) && Boolean(record.claimTxid) && !record.refundTxid);
+        isReverse(record) ||
+        (isChain(record) &&
+          Boolean(record.claimTxid) &&
+          !record.refundTxid &&
+          !(await approvedRefundReplacesClaim(record)));
       if (!(claims ? record.claimTxid : record.refundTxid)) {
         rest.push(record);
         continue;
@@ -3711,7 +3741,12 @@ export async function handleMakerV2WatchAlarm(deps: MakerV2SettleDeps): Promise<
           // Claim first when the maker hints its lockup is out; the refund
           // path stays open until a claim is built, and decides from the
           // chain's timeout when the maker cannot be asked.
-          if (!record.restored && (!status || CHAIN_LOCKUP_HINT_STATUSES.has(status))) {
+          // A refund the user approved replaces a dead claim.
+          if (
+            !record.restored &&
+            !(record.refundApprovedAt && isChainRefundAwaitingUser(record)) &&
+            (!status || CHAIN_LOCKUP_HINT_STATUSES.has(status))
+          ) {
             // A lockup this wallet will not claim (wrong amount or asset) must
             // not keep its own lockup from being refunded below.
             const claimed = await claimMakerV2ReverseSwap(record.id, deps, status).catch(

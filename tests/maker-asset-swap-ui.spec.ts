@@ -442,6 +442,32 @@ test("USDT on RGB → Lightning: limits, review, progress and refund", async ({
   await shot(page, "usdt-rgb-4-refund");
 });
 
+test("the partner fee shows on the review when the maker declares one", async ({
+  context,
+  extensionId,
+}) => {
+  const submarine = structuredClone(ONLY(SUB, "USDT-RGB", "BTC")) as Record<
+    string,
+    Record<string, { fees: Record<string, unknown> }>
+  >;
+  const pair = submarine["USDT-RGB"].BTC;
+  pair.fees = { ...pair.fees, percentage: 5.5, partnerPercentage: 5 };
+  const page = await openAssetSwap(context, extensionId, {
+    pairs: { submarine, reverse: {} },
+    bitcoin: true,
+    liquid: false,
+    ready: { usdtRgbToLightning: true, liquidUsdt: false },
+    lbtcSat: 0,
+  });
+  const input = await inputStep(page);
+  await input.locator('input[placeholder="0"]').fill("20");
+  const step = await review(page);
+  await expect(step.getByTestId("maker-review-partner-fee")).toHaveText(
+    /^Commissione partner \(inclusa\)[\d,]+ sat · 5%$/,
+  );
+  await shot(page, "partner-fee-review");
+});
+
 test("USDT on RGB → Lightning is blocked while the RGB engine cannot lock it", async ({
   context,
   extensionId,

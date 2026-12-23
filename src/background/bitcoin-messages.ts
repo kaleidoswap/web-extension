@@ -11,6 +11,8 @@ import {
 import { assessRgbPsbtInputs } from "@/lib/wallet/rgb-psbt-guard";
 import type { RgbL1DappExtensions } from "@/protocols/rgb-l1/dapp-extensions";
 import { signBip322Simple, signOnchainMessage, deriveOnchainAccounts } from "@/lib/wallet/bip322";
+import { noteLiquidTransactionBroadcast } from "@/background/assets";
+import { sendBtcGuarded } from "@/background/guarded-btc-send";
 import { broadcastViaEsplora } from "@/lib/wallet/broadcast";
 import { assertSafeToSign, signWeblnMessage } from "@/lib/wallet/ln-message-sign";
 import { decodeBip21, isBip21Uri } from "@/lib/transfers/bip21";
@@ -476,7 +478,15 @@ export async function handleBitcoinMessage(
       if (typeof adapter.sendBtcOnchain !== "function") {
         throw new Error("On-chain send not supported by active protocol");
       }
-      const result = await runWithAuthority(() => adapter.sendBtcOnchain!({ address, amount }));
+      const result = await sendBtcGuarded(
+        adapter,
+        { address, amount },
+        {
+          fromSite: true,
+          dispatch: runWithAuthority,
+          onLiquidBroadcast: () => noteLiquidTransactionBroadcast(),
+        },
+      );
       return { txid: (result as Record<string, unknown>).txid as string };
     }
 
@@ -554,11 +564,14 @@ export async function handleBitcoinMessage(
       if (typeof adapter.sendBtcOnchain !== "function") {
         throw new Error("On-chain send not supported by active protocol");
       }
-      const result = await runWithAuthority(() =>
-        adapter.sendBtcOnchain!({
-          address: target.address,
-          amount: target.amountSats,
-        }),
+      const result = await sendBtcGuarded(
+        adapter,
+        { address: target.address, amount: target.amountSats },
+        {
+          fromSite: true,
+          dispatch: runWithAuthority,
+          onLiquidBroadcast: () => noteLiquidTransactionBroadcast(),
+        },
       );
       return { txid: (result as Record<string, unknown>).txid as string };
     }

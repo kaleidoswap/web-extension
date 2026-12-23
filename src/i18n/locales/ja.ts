@@ -326,6 +326,7 @@ export const ja: TranslationSchema = {
   },
 
   common: {
+    tryAgainIn: "{{seconds}}秒後にもう一度お試しください",
     appName: "KaleidoSwap",
     close: "閉じる",
     copy: "コピー",
@@ -1700,6 +1701,13 @@ export const ja: TranslationSchema = {
     arriving: "ウォレットへ送金中",
     limits: "上限・下限: {{limits}}",
     feeTerms: "メーカー手数料 {{fee}}",
+    partnerFee: "パートナー手数料（込み）",
+    amountTooLow: "金額が少なすぎます",
+    amountTooHigh: "金額が多すぎます",
+    minimumIs: "このスワップの最小額は {{limit}} です。",
+    maximumIs: "このスワップの最大額は {{limit}} です。",
+    useMinimum: "最小額を使う",
+    useMaximum: "最大額を使う",
     lbtcFeeNotice:
       "ネットワーク手数料はL-BTCで支払われます。LiquidアカウントにL-BTCを{{amount}}以上残してください。",
     lbtcHeld: "保有: {{amount}}。",
@@ -1943,5 +1951,26 @@ export const ja: TranslationSchema = {
     busy: "フォーセットに依頼中…",
     sent: "送金中: {{assets}}。数分で表示されます。",
     nothingSent: "フォーセットは何も送信しませんでした。",
+  },
+  whatsNew: {
+    title: "新着情報",
+    version: "バージョン {{version}}",
+    gotIt: "了解",
+    fullChangelog: "変更履歴の全文",
+    releases: {
+      v1_0_4: {
+        paymentTerms:
+          "SparkとArkadeの支払いは、金額やトークンが確認した内容と異なる場合に停止します。",
+        refunds: "スワップ：LiquidのUSDTを含め、止まった入金を返金できるケースが増えました。",
+        partnerFee: "スワップで、価格に含まれるパートナー手数料が表示されます。",
+        siteSends: "サイトが要求した送金は、結果が不明な以前の送金が解決するまで待機します。",
+      },
+      v1_0_3: {
+        rgbMainnet: "メインネットのRGBが再び安定して接続できるようになりました。",
+        assetDetail: "資産の詳細に、ネットワークごとの残高の内訳が表示されます。",
+        saferSwaps: "スワップと出金で、資金を動かす前の確認が増えました。",
+        lnd: "LNDノード：支払いと支払いの照会が再び機能します。",
+      },
+    },
   },
 };

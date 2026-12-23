@@ -13,11 +13,11 @@ vi.mock("@/background/vss", () => ({ scheduleRgbL1VssBackup: vi.fn() }));
 
 const SK = "09".repeat(32);
 
-function faucet(drip: unknown) {
+function faucet(drip: unknown, status = 200) {
   return vi.fn(async (url: string) =>
     url.endsWith("/api/info")
       ? new Response(JSON.stringify({ assets: [], drip: { btc_sat: 0, liquid: true } }))
-      : new Response(JSON.stringify(drip)),
+      : new Response(JSON.stringify(drip), { status }),
   ) as unknown as typeof fetch;
 }
 
@@ -49,6 +49,29 @@ describe("runTestFaucetDrip", () => {
       nostrSecretKeyHex: SK,
       fetchImpl: faucet({ rgb: [], btc: null, liquid: { error: "refused" } }),
     });
+    expect(await lastDrip()).toBeUndefined();
+  });
+
+  const refusal = (error: string) =>
+    runTestFaucetDrip({
+      deps: {} as never,
+      rgb: false,
+      liquid: true,
+      nostrSecretKeyHex: SK,
+      fetchImpl: faucet({ error }, 429),
+    });
+
+  it("records a claim the faucet already knows about", async () => {
+    await expect(
+      refusal("this wallet was already funded in the last 24h, try again tomorrow"),
+    ).rejects.toThrow("already funded");
+    expect(await lastDrip()).toBeTypeOf("number");
+  });
+
+  it("records nothing when another limit refuses", async () => {
+    await expect(
+      refusal("this network address has reached its limit of 3 fundings per 24h"),
+    ).rejects.toThrow("limit");
     expect(await lastDrip()).toBeUndefined();
   });
 });

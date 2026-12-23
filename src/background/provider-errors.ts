@@ -25,7 +25,8 @@ export type ProviderRequestErrorCode =
   | "OFFER_INVALID"
   | "OFFER_UNAVAILABLE"
   | "SPEND_LIMIT_EXCEEDED"
-  | "SWAP_NOT_FOUND";
+  | "SWAP_NOT_FOUND"
+  | "EARLIER_SEND_UNRESOLVED";
 
 export class ProviderRequestError extends Error {
   constructor(

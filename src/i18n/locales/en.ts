@@ -306,6 +306,7 @@ export const en = {
   },
 
   common: {
+    tryAgainIn: "Try again in {{seconds}}s",
     appName: "KaleidoSwap",
     close: "Close",
     copy: "Copy",
@@ -1409,13 +1410,13 @@ export const en = {
     // UTXO management
     utxoTitle: "RGB UTXOs",
     utxoSubtitle:
-      "See which coins hold your RGB assets, what's ready to receive, and what's free for fees.",
+      "See which outputs hold your RGB assets, what's ready to receive, and your spendable Bitcoin.",
     utxoSummary: "{{count}} UTXOs · {{sats}} sats available",
     utxoSummaryOne: "{{count}} UTXO · {{sats}} sats available",
     colored: "Holds RGB",
     colorableFree: "Ready",
     reserved: "Reserved",
-    normal: "Fees (BTC)",
+    normal: "Bitcoin",
     prepareColorable: "Prepare receive slots",
     prepareHint:
       "Splits a small amount of Bitcoin into slots so you can receive RGB assets privately.",
@@ -1424,11 +1425,11 @@ export const en = {
     filterAll: "All",
     filterColorable: "Ready",
     filterColored: "Holds RGB",
-    filterNormal: "Fees",
+    filterNormal: "Bitcoin",
     filterReserved: "Reserved",
     readyToReceive: "Ready for incoming RGB assets",
     reservedForInvoice: "Held by an open receive invoice",
-    usableForFees: "Spendable for fees & new slots",
+    usableForFees: "Spendable for BTC sends, fees & slots",
     rgbAllocations: "Assets on this coin",
     noUtxos: "No coins in this category yet.",
     loadFailed: "Failed to load RGB UTXOs",
@@ -1441,8 +1442,8 @@ export const en = {
     slotsReadyMany: "{{count}} receive slots ready",
     allSlotsReserved: "All receive slots are reserved",
     noSlotsReady: "No receive slots ready",
-    feeBalanceLabel: "Available for fees",
-    rgbBalanceLabel: "In RGB outputs",
+    feeBalanceLabel: "Spendable Bitcoin",
+    rgbBalanceLabel: "RGB slots (protected)",
     coinCountOne: "{{count}} Bitcoin UTXO",
     coinCount: "{{count}} Bitcoin UTXOs",
     holdingAssetsCountOne: "{{count}} holding assets",
@@ -1455,7 +1456,7 @@ export const en = {
     needBtcForSlots: "Deposit a little Bitcoin first to pay the network fee for new slots.",
     receiveSlotTitle: "Receive slot",
     reservedSlotTitle: "Reserved slot",
-    feeCoinTitle: "Bitcoin (fees)",
+    feeCoinTitle: "Spendable Bitcoin",
     holdsRgbTitle: "Holds RGB assets",
     holdsRgbNote: "Protected from regular BTC spending",
     pendingAllocation: "Pending",
@@ -1674,6 +1675,13 @@ export const en = {
     arriving: "On its way to your wallet",
     limits: "Limits: {{limits}}",
     feeTerms: "Maker fee {{fee}}",
+    partnerFee: "Partner fee (included)",
+    amountTooLow: "Amount too low",
+    amountTooHigh: "Amount too high",
+    minimumIs: "The minimum for this swap is {{limit}}.",
+    maximumIs: "The maximum for this swap is {{limit}}.",
+    useMinimum: "Use minimum",
+    useMaximum: "Use maximum",
     lbtcFeeNotice:
       "Network fees are paid in L-BTC: keep at least {{amount}} of L-BTC in your Liquid account.",
     lbtcHeld: "You hold {{amount}}.",
@@ -1916,6 +1924,27 @@ export const en = {
     busy: "Asking the faucet…",
     sent: "On the way: {{assets}}. They show up in a few minutes.",
     nothingSent: "The faucet sent nothing.",
+  },
+  whatsNew: {
+    title: "What's new",
+    version: "Version {{version}}",
+    gotIt: "Got it",
+    fullChangelog: "Full changelog",
+    releases: {
+      v1_0_4: {
+        paymentTerms:
+          "Spark and Arkade payments stop if the amount or token differs from what you confirmed.",
+        refunds: "Swaps: more stuck deposits can be refunded, including USDT on Liquid.",
+        partnerFee: "Swaps show the partner fee included in the price.",
+        siteSends: "Sends requested by websites wait until an earlier unclear send is resolved.",
+      },
+      v1_0_3: {
+        rgbMainnet: "RGB on mainnet connects reliably again.",
+        assetDetail: "Asset details show how your balance is split across networks.",
+        saferSwaps: "Swaps and withdrawals run more checks before any funds move.",
+        lnd: "LND nodes: payments and payment lookups work again.",
+      },
+    },
   },
 };
 

@@ -113,27 +113,45 @@ function definedEntries(patch: CrossChainOrderUpsert): Partial<CrossChainOrderRe
  * an earlier write established — so a status-only poll can't lose the amounts
  * captured at submit time.
  */
+let orderWriteQueue: Promise<void> = Promise.resolve();
+
+function serializeOrderWrite(fn: () => Promise<void>): Promise<void> {
+  const run = async (): Promise<void> => {
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    if (locks?.request) {
+      await locks.request("kaleidoswap:crosschain-order-history", fn);
+      return;
+    }
+    await fn();
+  };
+  const next = orderWriteQueue.then(run, run);
+  orderWriteQueue = next.catch(() => undefined);
+  return next;
+}
+
 export async function recordCrossChainOrder(record: CrossChainOrderUpsert): Promise<void> {
-  try {
-    const existing = await loadCrossChainOrders();
-    const prior = existing.find((r) => r.orderId === record.orderId);
-    const others = existing.filter((r) => r.orderId !== record.orderId);
-    const merged = normalize({
-      // Defaults for a first write that omits them.
-      direction: "withdraw",
-      sourceChain: "",
-      sourceAsset: "",
-      destChain: "",
-      destToken: "",
-      status: "processing",
-      completedAt: 0,
-      ...prior,
-      ...definedEntries(record),
-      createdAt: prior?.createdAt ?? record.createdAt ?? record.completedAt ?? 0,
-    } as CrossChainOrderRecord);
-    const next = [merged, ...others].slice(0, MAX_RECORDS);
-    await chrome.storage.local.set({ [STORAGE_KEYS.CROSSCHAIN_ORDER_HISTORY]: next });
-  } catch {
-    // Best-effort — the user just loses the history entry for this order.
-  }
+  return serializeOrderWrite(async () => {
+    try {
+      const existing = await loadCrossChainOrders();
+      const prior = existing.find((r) => r.orderId === record.orderId);
+      const others = existing.filter((r) => r.orderId !== record.orderId);
+      const merged = normalize({
+        // Defaults for a first write that omits them.
+        direction: "withdraw",
+        sourceChain: "",
+        sourceAsset: "",
+        destChain: "",
+        destToken: "",
+        status: "processing",
+        completedAt: 0,
+        ...prior,
+        ...definedEntries(record),
+        createdAt: prior?.createdAt ?? record.createdAt ?? record.completedAt ?? 0,
+      } as CrossChainOrderRecord);
+      const next = [merged, ...others].slice(0, MAX_RECORDS);
+      await chrome.storage.local.set({ [STORAGE_KEYS.CROSSCHAIN_ORDER_HISTORY]: next });
+    } catch {
+      // Best-effort — the user just loses the history entry for this order.
+    }
+  });
 }

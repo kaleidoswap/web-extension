@@ -110,7 +110,7 @@ vi.mock("@/protocols/base/LazyProtocolAdapters", () => ({
 }));
 
 vi.mock("@/lib/log", () => ({
-  log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+  log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), clear: vi.fn() },
 }));
 
 vi.mock("@/lib/kaleidoswap-me", () => ({

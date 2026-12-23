@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Spinner } from "@/components/shared/spinner";
+import { usePasswordBackoff } from "@/hooks/use-password-backoff";
 import { log } from "@/lib/log";
 import { formatPasskeyDiagnostic, isPasskeyApiAvailable } from "@/lib/wallet/passkeys";
+import { isPasswordBackoffError } from "@/lib/wallet/password-throttle";
 import { useWalletStore } from "@/store/wallet-store";
 import { AlertBanner, Button, Icon, Input, PageHeader, ScrollArea, useToast } from "kaleido-ui";
 
@@ -14,6 +17,9 @@ export function PasskeyLogin() {
   const enablePasskey = useWalletStore((state) => state.enablePasskey);
   const disablePasskey = useWalletStore((state) => state.disablePasskey);
   const { toast } = useToast();
+  const { t } = useTranslation();
+  const { isLockedOut: passwordLockedOut, remainingSeconds: passwordBackoffSeconds } =
+    usePasswordBackoff();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -22,6 +28,7 @@ export function PasskeyLogin() {
   const passkeyApiAvailable = isPasskeyApiAvailable();
 
   const handleEnable = async () => {
+    if (passwordLockedOut) return;
     if (!currentPassword) {
       setError("Enter your password to add a passkey");
       return;
@@ -46,6 +53,13 @@ export function PasskeyLogin() {
         description: "You can now unlock this wallet with your passkey",
       });
     } catch (err) {
+      if (isPasswordBackoffError(err)) {
+        const message = t("common.tryAgainIn", {
+          seconds: Math.max(1, Math.ceil(err.retryAfterMs / 1000)),
+        });
+        setError(message);
+        return;
+      }
       const diagnostic = formatPasskeyDiagnostic(err, window.location.origin);
       log.error("[PasskeyLogin] Failed to enable passkey:", diagnostic, err);
       setError(diagnostic);
@@ -139,9 +153,11 @@ export function PasskeyLogin() {
             </AlertBanner>
           )}
 
-          {error && (
+          {(passwordLockedOut || error) && (
             <AlertBanner variant="error" className="bg-danger/10">
-              {error}
+              {passwordLockedOut
+                ? t("common.tryAgainIn", { seconds: passwordBackoffSeconds })
+                : error}
             </AlertBanner>
           )}
 
@@ -183,13 +199,18 @@ export function PasskeyLogin() {
                 variant="cta"
                 size="cta"
                 className="w-full"
-                disabled={loading || !currentPassword || !passkeyApiAvailable}
+                disabled={loading || passwordLockedOut || !currentPassword || !passkeyApiAvailable}
                 onClick={handleEnable}
               >
                 {loading ? (
                   <div className="flex items-center justify-center gap-2">
                     <Spinner size="sm" tone="current" />
                     <span>Adding Passkey...</span>
+                  </div>
+                ) : passwordLockedOut ? (
+                  <div className="flex items-center justify-center gap-2">
+                    <Icon name="hourglass_top" className="text-icon-xl" />
+                    <span>{t("common.tryAgainIn", { seconds: passwordBackoffSeconds })}</span>
                   </div>
                 ) : (
                   <div className="flex items-center justify-center gap-2">

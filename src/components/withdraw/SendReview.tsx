@@ -236,6 +236,14 @@ export function SendReview({
                         </span>
                       )}
                     </span>
+                    {fee.partnerFeeSat !== undefined && fee.partnerFeeSat > 0 && (
+                      <span
+                        className="text-xxs text-muted-foreground"
+                        data-testid="payment-review-partner-fee"
+                      >
+                        {`${t("makerSwap.partnerFee")}: ~${fee.partnerFeeSat.toLocaleString("en-US")} sats`}
+                      </span>
+                    )}
                     {fee.deducted && (
                       <span className="text-xxs text-muted-foreground">
                         {t("walletUx.feeTakenFromAmount")}

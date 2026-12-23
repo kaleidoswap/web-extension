@@ -35,22 +35,19 @@ export interface TestFaucetDripResult {
   liquid: (DripPart & { message?: string }) | null;
 }
 
-/** The faucet funds a wallet once a day, so the dashboard card stays hidden that long after. */
-export const TEST_FUNDS_HIDE_MS = 24 * 60 * 60 * 1000;
-
 /** True when the faucet sent at least one of the parts. */
 export function testFaucetDripSent(r: TestFaucetDripResult): boolean {
   return [...r.rgb, r.btc, r.liquid].some((p) => p != null && !p.error);
 }
 
-/** True while a drip at `lastDripMs` still holds the wallet's daily funding. */
-export function testFundsRecentlyDripped(lastDripMs: unknown, nowMs = Date.now()): boolean {
-  return (
-    typeof lastDripMs === "number" &&
-    Number.isFinite(lastDripMs) &&
-    lastDripMs <= nowMs &&
-    nowMs - lastDripMs < TEST_FUNDS_HIDE_MS
-  );
+/** True once the faucet has funded this wallet, from the recorded time of the last drip. */
+export function testFundsClaimed(lastDripMs: unknown): boolean {
+  return typeof lastDripMs === "number" && Number.isFinite(lastDripMs);
+}
+
+/** True for the faucet's refusal of a wallet it already funded, not for its other limits. */
+export function isAlreadyFundedError(err: unknown): boolean {
+  return /wallet was already funded/i.test(err instanceof Error ? err.message : String(err));
 }
 
 /** Which test networks the wallet can be funded on, from its account networks. */

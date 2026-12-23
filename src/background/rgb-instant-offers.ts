@@ -99,10 +99,33 @@ async function readPurchases(): Promise<InstantPurchaseRecord[]> {
   return Array.isArray(list) ? (list as InstantPurchaseRecord[]) : [];
 }
 
+let purchaseWriteQueue: Promise<unknown> = Promise.resolve();
+let offerWriteQueue: Promise<unknown> = Promise.resolve();
+
+function serializePurchaseWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const next = purchaseWriteQueue.then(fn, fn);
+  purchaseWriteQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
+function serializeOfferWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const next = offerWriteQueue.then(fn, fn);
+  offerWriteQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
 async function recordPurchase(purchase: InstantPurchaseRecord): Promise<void> {
-  const list = (await readPurchases()).filter((p) => p.txid !== purchase.txid);
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.RGB_L1_INSTANT_PURCHASES]: [...list, purchase].slice(-MAX_PURCHASES),
+  return serializePurchaseWrite(async () => {
+    const list = (await readPurchases()).filter((p) => p.txid !== purchase.txid);
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.RGB_L1_INSTANT_PURCHASES]: [...list, purchase].slice(-MAX_PURCHASES),
+    });
   });
 }
 
@@ -124,15 +147,19 @@ async function readStore(): Promise<OfferStore> {
 }
 
 async function writeRecord(record: OfferRecord): Promise<void> {
-  const store = await readStore();
-  store[recordKey(record.origin, record.offerId)] = record;
-  await chrome.storage.local.set({ [STORAGE_KEYS.RGB_L1_INSTANT_OFFERS]: store });
+  return serializeOfferWrite(async () => {
+    const store = await readStore();
+    store[recordKey(record.origin, record.offerId)] = record;
+    await chrome.storage.local.set({ [STORAGE_KEYS.RGB_L1_INSTANT_OFFERS]: store });
+  });
 }
 
 async function deleteRecord(origin: string, offerId: string): Promise<void> {
-  const store = await readStore();
-  delete store[recordKey(origin, offerId)];
-  await chrome.storage.local.set({ [STORAGE_KEYS.RGB_L1_INSTANT_OFFERS]: store });
+  return serializeOfferWrite(async () => {
+    const store = await readStore();
+    delete store[recordKey(origin, offerId)];
+    await chrome.storage.local.set({ [STORAGE_KEYS.RGB_L1_INSTANT_OFFERS]: store });
+  });
 }
 
 /** A positive integer as a decimal string: base units or sats. */
@@ -489,14 +516,14 @@ export async function handleInstantOfferRequest(
           },
         });
         if (!confirmed) throw new Error("Instant offer purchase cancelled by user");
-        result = await deps.runWithAuthority(() => {
-          dispatched = true;
-          return adapter
+        result = await deps.runWithAuthority(() =>
+          adapter
             .completeInstantOfferPurchase({ purchaseId: purchase.purchaseId, broadcast })
             .catch((e) => {
               throw providerError(e);
-            });
-        });
+            }),
+        );
+        dispatched = true;
       } finally {
         if (!dispatched)
           await adapter.abortInstantOfferPurchase(purchase.purchaseId).catch(() => {});

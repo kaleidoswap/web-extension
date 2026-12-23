@@ -43,6 +43,8 @@ export interface RgbSendStatusProps {
   selectedAsset?: { ticker?: string };
   destination: string;
   networkLabel: string;
+  /** Optional invoice expiration timestamp (unix seconds), shown while waiting for recipient acceptance. */
+  expiresAt?: number | null;
   txResult: {
     paymentHash?: string;
     payment_hash?: string;
@@ -65,6 +67,7 @@ export function RgbSendStatus({
   selectedAsset,
   destination,
   networkLabel,
+  expiresAt = null,
   txResult,
   onClose,
   onGoToActivity,
@@ -116,6 +119,11 @@ export function RgbSendStatus({
   const explorer =
     hasBroadcast && txResult?.txid ? explorerTxUrl(txResult.txid, rgbL1Network) : null;
 
+  const deadlineLabel = useMemo(() => {
+    if (expiresAt == null || !Number.isFinite(expiresAt)) return null;
+    return new Date(expiresAt * 1000).toLocaleString();
+  }, [expiresAt]);
+
   const steps: SwapStepItem[] = useMemo(
     () => [
       {
@@ -123,7 +131,9 @@ export function RgbSendStatus({
         label: t("rgbUx.stepWaitingRecipient"),
         description: hasBroadcast
           ? t("rgbUx.stepWaitingRecipientDone")
-          : "Waiting for recipient acceptance.",
+          : deadlineLabel
+            ? `The receiver must open their wallet to accept this before ${deadlineLabel}.`
+            : "The receiver must open their wallet to accept this.",
         status: hasBroadcast ? "done" : "active",
       },
       {
@@ -141,7 +151,7 @@ export function RgbSendStatus({
         status: settled ? "done" : hasBroadcast ? "active" : "pending",
       },
     ],
-    [t, hasBroadcast, settled],
+    [t, hasBroadcast, settled, deadlineLabel],
   );
 
   const copyTxid = async () => {

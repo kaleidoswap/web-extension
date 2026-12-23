@@ -25,6 +25,7 @@ import {
   formatUsdt,
   LIQUID_FEE_RESERVE_SAT,
   makerFeeSat,
+  partnerPercentOf,
   readAssetSubmarineTerms,
   readBtcLightningTerms,
   readChainBtcLbtcTerms,
@@ -314,6 +315,47 @@ export function submarineInvoiceForSend(sendSat: number, terms: BtcLightningTerm
   );
 }
 
+/** The partner fee inside a route's fees, over every maker swap the route makes. */
+export interface PartnerFee {
+  readonly sat: number;
+  readonly usdtUnits: number;
+  /** One percentage per maker swap that charges it. */
+  readonly percents: readonly number[];
+}
+
+/** Sum the partner fee of each swap in a route; empty when none declares one. */
+function partnerFeeOf(
+  legs: readonly {
+    terms: { partnerPercent?: number } | null | undefined;
+    amount: number;
+    unit?: "usdt";
+  }[],
+): { partnerFee?: PartnerFee } {
+  let sat = 0;
+  let usdtUnits = 0;
+  const percents: number[] = [];
+  for (const { terms, amount, unit } of legs) {
+    const percent = terms?.partnerPercent;
+    if (!percent || amount <= 0) continue;
+    const fee = Math.round((amount * percent) / 100);
+    if (unit === "usdt") usdtUnits += fee;
+    else sat += fee;
+    percents.push(percent);
+  }
+  return percents.length > 0 ? { partnerFee: { sat, usdtUnits, percents } } : {};
+}
+
+/** The partner fee as the review shows it, e.g. "5,000 sat · 5%", or null. */
+export function partnerFeeText(estimate: MakerEstimate): string | null {
+  const fee = estimate.partnerFee;
+  if (!fee) return null;
+  const amounts = [
+    ...(fee.usdtUnits > 0 ? [formatUsdt(fee.usdtUnits, estimate.receiveDecimals ?? 6)] : []),
+    ...(fee.sat > 0 ? [formatSats(fee.sat)] : []),
+  ];
+  return `${amounts.join(" + ")} · ${fee.percents.map((percent) => `${percent}%`).join(" + ")}`;
+}
+
 /** What a route is expected to deliver for `sendSat`, and what the maker keeps. */
 export interface MakerEstimate {
   /**
@@ -331,6 +373,8 @@ export interface MakerEstimate {
   /** The maker's cut in sats, corridor fee included; a USDT payout's cut is in `feeUsdtUnits`. */
   readonly feeSat: number;
   readonly feeUsdtUnits: number;
+  /** The partner's part of the fees above, when the maker declares one. */
+  readonly partnerFee?: PartnerFee;
   /** For submarine routes, the invoice amount the wallet will issue. */
   readonly invoiceSat: number;
   /** The amount the maker's limits apply to. */
@@ -378,7 +422,13 @@ export function readArkadeCorridorTerms(
   const maxSat = num(pair.limits?.maximal);
   const feePercent = num(pair.fees?.percentage);
   if (minSat === null || maxSat === null || feePercent === null) return null;
-  return { minSat, maxSat, feePercent, minerFeeSat: num(pair.fees?.minerFees) ?? 0 };
+  return {
+    minSat,
+    maxSat,
+    feePercent,
+    minerFeeSat: num(pair.fees?.minerFees) ?? 0,
+    ...partnerPercentOf(pair),
+  };
 }
 
 export function readMakerTerms(
@@ -495,6 +545,10 @@ export function estimateMakerRoute(
       receive,
       feeSat: Math.max(0, valueSat - receive),
       feeUsdtUnits: 0,
+      ...partnerFeeOf([
+        { terms: asset, amount: invoiceSat },
+        { terms: isHopPayout(route) ? terms.payout : null, amount: invoiceSat },
+      ]),
       invoiceSat,
       limitedSat: sendSat,
       sourceDecimals: asset.decimals,
@@ -513,6 +567,10 @@ export function estimateMakerRoute(
         receive: payout.receive,
         feeSat: sendSat - invoiceSat,
         feeUsdtUnits: payout.feeUsdtUnits,
+        ...partnerFeeOf([
+          { terms: terms.btc, amount: invoiceSat },
+          { terms: terms.usdt, amount: invoiceSat * terms.usdt.unitsPerSat, unit: "usdt" },
+        ]),
         invoiceSat,
         limitedSat: invoiceSat,
         receiveDecimals: terms.usdt.decimals ?? 6,
@@ -524,6 +582,7 @@ export function estimateMakerRoute(
       receive: invoiceSat,
       feeSat: sendSat - invoiceSat,
       feeUsdtUnits: 0,
+      ...partnerFeeOf([{ terms: terms.btc, amount: invoiceSat }]),
       invoiceSat,
       limitedSat: invoiceSat,
     };
@@ -543,6 +602,10 @@ export function estimateMakerRoute(
       receive,
       feeSat: corridorFeeSat,
       feeUsdtUnits,
+      ...partnerFeeOf([
+        { terms: terms.corridor, amount: sendSat },
+        { terms: usdt, amount: sendSat * usdt.unitsPerSat, unit: "usdt" },
+      ]),
       invoiceSat: 0,
       limitedSat: sendSat,
       receiveDecimals: usdt.decimals ?? 6,
@@ -557,6 +620,10 @@ export function estimateMakerRoute(
     receive: Math.max(0, sendSat - feeSat),
     feeSat: feeSat + corridorFeeSat,
     feeUsdtUnits: 0,
+    ...partnerFeeOf([
+      { terms: terms.corridor, amount: sendSat },
+      { terms: terms.btc, amount: sendSat },
+    ]),
     invoiceSat: 0,
     limitedSat: sendSat,
   };

@@ -46,3 +46,15 @@ Then:
   auto-fills the asset field; `blindReceive()` from a second profile, paste its
   invoice into `sendAsset(invoice)`, and watch `transferReceived`/`transferSettled`
   arrive after subscribing (background polls ~1/min).
+
+## Motion gallery
+
+`motion.html` shows every animated piece of the wallet in each of its states:
+the lock tile, the FlowVisual kinds, the QR sweep, and prototypes that are not
+wired into the app yet. Click a tile to replay a one-shot animation.
+
+```bash
+pnpm dev              # Vite dev server
+```
+
+Then open <http://localhost:5173/dev/motion.html>.

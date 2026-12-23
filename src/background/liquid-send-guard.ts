@@ -190,6 +190,7 @@ export async function attachLiquidTransferVerdict(
 export async function assertNoUnresolvedLiquidOutcome(
   adapter: LiquidGuardableAdapter,
   assetKey: string,
+  { keepHold = false }: { /** The user will not see this refusal. */ keepHold?: boolean } = {},
 ): Promise<void> {
   const block = await readBlock(assetKey);
   if (!block) return;
@@ -230,7 +231,7 @@ export async function assertNoUnresolvedLiquidOutcome(
     // absence proves nothing yet.
     assessment = { state: "unknown", requiresCleanup: false };
   }
-  if (assessment.state === "submitted") {
+  if (assessment.state === "submitted" && !keepHold) {
     // Known now: the earlier send is on the network. Refuse this attempt so
     // the user sees it, and let the next send through as a new payment.
     await clearUnresolvedLiquidOutcome(assetKey);

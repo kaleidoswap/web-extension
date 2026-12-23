@@ -34,7 +34,7 @@ export function BottomSheet({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-end justify-center bg-black/60 backdrop-blur-sm"
       data-testid={testId}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();

@@ -145,12 +145,12 @@ function amountMatches(row: HistoryRow, amountSat: number | undefined): boolean 
   const debit = typeof row.amount === "number" ? row.amount : NaN;
   if (!Number.isFinite(debit)) return false;
   if (!Number.isFinite(amountSat) || amountSat <= 0) return false;
-  const feeAllowance = Math.max(BTC_MATCH_MIN_FEE_ALLOWANCE_SAT, Math.ceil(amountSat * 0.1));
+  const feeAllowance = Math.max(BTC_MATCH_MIN_FEE_ALLOWANCE_SAT, Math.ceil(amountSat * 0.25));
   return debit >= amountSat && debit <= amountSat + feeAllowance;
 }
 
-/** On-chain fees run to thousands of sats at busy times; a match allows this much, or 10%. */
-export const BTC_MATCH_MIN_FEE_ALLOWANCE_SAT = 5_000;
+/** On-chain fees run to tens of thousands of sats during fee spikes; allow 50k sats or 25%. */
+export const BTC_MATCH_MIN_FEE_ALLOWANCE_SAT = 50_000;
 
 /**
  * A new outgoing transaction since the snapshot that can be the attempted
@@ -218,20 +218,44 @@ interface StoredBlock {
   amountSat?: number;
   /** When a successful listing last showed nothing new; a second one, later, lifts. */
   cleanListingAt?: number;
+  /** Set when chrome.storage.local failed to read; forces fail-closed refusal. */
+  storageReadError?: boolean;
 }
+
+/** In-memory fallback so a storage.local write failure cannot drop an active hold. */
+const inMemoryBlocks = new Map<string, StoredBlock>();
 
 /** A hold lifts only after two clean listings this far apart, past the minimum age. */
 export const BTC_UNRESOLVED_RECHECK_MS = 30_000;
 
 async function readBlock(protocolName: string): Promise<StoredBlock | null> {
   const key = unresolvedKey(protocolName);
-  const stored = await chrome.storage.local.get(key).catch(() => ({}) as Record<string, unknown>);
-  const value = (stored as Record<string, unknown>)[key];
-  return value && typeof value === "object" ? (value as StoredBlock) : null;
+  try {
+    const stored = await chrome.storage.local.get(key);
+    const value = (stored as Record<string, unknown>)[key];
+    if (value && typeof value === "object") return value as StoredBlock;
+    return inMemoryBlocks.get(key) ?? null;
+  } catch (err) {
+    // Fail CLOSED on storage read errors so a transient failure cannot bypass a hold.
+    log.warn("[Background] could not read unresolved BTC send hold; failing closed", {
+      protocol: protocolName,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return (
+      inMemoryBlocks.get(key) ?? {
+        at: Date.now(),
+        snapshot: { txids: [] },
+        category: "unknown",
+        storageReadError: true,
+      }
+    );
+  }
 }
 
 export async function clearUnresolvedBtcOutcome(protocolName: string): Promise<void> {
-  await chrome.storage.local.remove(unresolvedKey(protocolName)).catch(() => undefined);
+  const key = unresolvedKey(protocolName);
+  inMemoryBlocks.delete(key);
+  await chrome.storage.local.remove(key).catch(() => undefined);
 }
 
 /**
@@ -274,9 +298,19 @@ export async function attachBtcTransferVerdict(
       category: classification.category,
       amountSat,
     };
+    const key = unresolvedKey(adapter.protocolName);
     await chrome.storage.local
-      .set({ [unresolvedKey(adapter.protocolName)]: block })
-      .catch(() => undefined);
+      .set({ [key]: block })
+      .then(() => {
+        inMemoryBlocks.delete(key);
+      })
+      .catch((err) => {
+        inMemoryBlocks.set(key, block);
+        log.warn("[Background] failed to persist unresolved BTC send hold; keeping in memory", {
+          protocol: adapter.protocolName,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
   }
 
   if (error && typeof error === "object") {
@@ -328,9 +362,34 @@ export function recoveredSendError(txid: string): Error {
  * absence to mean something, shows nothing new sent, and the hold lifts.
  * Until then every attempt is refused.
  */
-export async function assertNoUnresolvedBtcOutcome(adapter: BtcGuardableAdapter): Promise<void> {
+export async function assertNoUnresolvedBtcOutcome(
+  adapter: BtcGuardableAdapter,
+  { keepHold = false }: { /** The user will not see this refusal. */ keepHold?: boolean } = {},
+): Promise<void> {
   const block = await readBlock(adapter.protocolName);
   if (!block) return;
+  if (block.storageReadError) {
+    const error = new Error(
+      "Could not verify whether a previous Bitcoin send completed (storage unavailable). Check Activity before sending again.",
+    );
+    (error as Error & { data?: unknown }).data = {
+      transferError: {
+        classification: {
+          category: "unknown",
+          retryability: "unknown",
+          userActionable: false,
+          rawMessage: error.message,
+        } satisfies TransferErrorClassification,
+        assessment: { state: "unknown", requiresCleanup: false },
+        decision: {
+          action: "inspect",
+          allowsResend: false,
+          reason: error.message,
+        } satisfies RecoveryDecision,
+      } satisfies TransferVerdict,
+    };
+    throw error;
+  }
 
   let found = await newSendSince(adapter, block.snapshot, block.amountSat, { sync: true });
   const now = Date.now();
@@ -356,7 +415,7 @@ export async function assertNoUnresolvedBtcOutcome(adapter: BtcGuardableAdapter)
   }
   // Too soon, no sync, or only one clean listing so far: absence proves nothing yet.
   if (found === null) found = undefined;
-  if (found) {
+  if (found && !keepHold) {
     // Known now: the earlier send is on the network. Refuse this attempt so
     // the user sees it, and let the next send through as a new payment.
     await clearUnresolvedBtcOutcome(adapter.protocolName);

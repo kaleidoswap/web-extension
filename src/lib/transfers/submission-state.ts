@@ -94,14 +94,15 @@ function isNonSendKind(entry: RawTransfer): boolean {
  *
  * The wasm binding returns a bare array; the RLN client wraps it in
  * `{ transfers: [...] }`. Both shapes reach this code depending on backing.
+ * Null for any other shape: an answer that cannot be read is not an empty one.
  */
-export function extractTransferList(raw: unknown): RawTransfer[] {
+export function extractTransferList(raw: unknown): RawTransfer[] | null {
   if (Array.isArray(raw)) return raw as RawTransfer[];
   if (raw && typeof raw === "object") {
     const wrapped = (raw as { transfers?: unknown }).transfers;
     if (Array.isArray(wrapped)) return wrapped as RawTransfer[];
   }
-  return [];
+  return null;
 }
 
 /**
@@ -127,6 +128,7 @@ export function assessTransferSubmission(
   }
 
   const all = extractTransferList(rawTransfers);
+  if (!all) return { state: "unknown", requiresCleanup: false };
 
   if (all.length === 0) {
     // No transfer rows at all. The send never got far enough to record one,

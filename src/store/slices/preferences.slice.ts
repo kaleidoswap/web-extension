@@ -3,6 +3,7 @@ import type { BitcoinUnit } from "@/lib/assets/bitcoin-units";
 import { chromeStorage } from "@/lib/runtime/chrome-storage";
 import { STORAGE_KEYS } from "@/lib/runtime/storage-keys";
 import { swapEnvironment } from "@/lib/swap/environments";
+import { readSeedPrices } from "@/lib/assets/price-cache";
 import { getCurrentLanguage, normalizeLanguage, setI18nLanguage } from "@/i18n";
 import type { StoreSlice, PreferencesSlice } from "./types";
 
@@ -180,6 +181,11 @@ export const createPreferencesSlice: StoreSlice<PreferencesSlice> = (set, get) =
 
       const balanceVisible = localStorage.getItem(STORAGE_KEYS.BALANCE_VISIBLE) !== "false";
       set({ balanceVisible });
+
+      const seedPrices = await readSeedPrices();
+      if (seedPrices && Object.keys(get().btcPrices).length === 0) {
+        set({ btcPrices: seedPrices });
+      }
     } catch (error) {
       log.error("Failed to load preferences:", error);
     }

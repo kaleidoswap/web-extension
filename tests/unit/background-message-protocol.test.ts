@@ -697,7 +697,9 @@ describe("createBackgroundMessageHandlers.handleWebAppRequest", () => {
   it("WEBBTC_SEND_TRANSACTION prompts and calls sendBtcOnchain with address and amount", async () => {
     await approveWebAppOrigin(ORIGIN);
     const sendBtcOnchain = vi.fn().mockResolvedValue({ txid: "tx123" });
-    const handlers = makeHandlers(makeAdapter("RGB", { sendBtcOnchain }));
+    const handlers = makeHandlers(
+      makeAdapter("RGB", { sendBtcOnchain, listTransactions: vi.fn().mockResolvedValue([]) }),
+    );
 
     const request = handlers.handleWebAppRequest({
       type: "WEBBTC_SEND_TRANSACTION",
@@ -719,7 +721,9 @@ describe("createBackgroundMessageHandlers.handleWebAppRequest", () => {
   it("WEBBTC_SEND_PAYMENT routes BIP-21 on-chain requests to sendBtcOnchain", async () => {
     await approveWebAppOrigin(ORIGIN, ["sendBitcoin"]);
     const sendBtcOnchain = vi.fn().mockResolvedValue({ txid: "tx123" });
-    const handlers = makeHandlers(makeAdapter("RGB", { sendBtcOnchain }));
+    const handlers = makeHandlers(
+      makeAdapter("RGB", { sendBtcOnchain, listTransactions: vi.fn().mockResolvedValue([]) }),
+    );
 
     const request = handlers.handleWebAppRequest({
       type: "WEBBTC_SEND_PAYMENT",

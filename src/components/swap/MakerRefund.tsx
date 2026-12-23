@@ -169,7 +169,7 @@ export function MakerRefundReview({
         swapId,
         preview.state === "ready" || preview.state === "waiting"
           ? { confirmed: true, maxFeeSatPerVb: preview.feeSatPerVb }
-          : undefined,
+          : { confirmed: true },
       );
       if (outcome.state === "broadcast" || outcome.state === "confirmed") {
         toast({ title: t("makerSwap.refundSent") });

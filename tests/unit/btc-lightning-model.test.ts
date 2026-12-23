@@ -95,8 +95,8 @@ describe("maker terms", () => {
     const terms = readBtcLightningTerms(PAIRS, "toBitcoin")!;
     expect(makerFeeSat(50_000, terms)).toBe(250 + 180);
     expect(estimateReverseReceiveSat(50_000, terms)).toBe(49_570);
-    expect(amountProblem(9_999, terms)).toMatch(/Minimum/);
-    expect(amountProblem(300_000, terms)).toMatch(/Maximum/);
+    expect(amountProblem(9_999, terms)).toEqual({ kind: "min", limitSat: terms.minSat });
+    expect(amountProblem(300_000, terms)).toEqual({ kind: "max", limitSat: terms.maxSat });
     expect(amountProblem(50_000, terms)).toBeNull();
   });
 

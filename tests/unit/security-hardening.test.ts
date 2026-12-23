@@ -326,8 +326,12 @@ describe("security hardening", () => {
       let reads = 0;
       get.mockImplementation(async (keys: unknown) => {
         const result = (await realGet(keys)) as Record<string, unknown>;
-        // The second read happens after decryption: a reset replaced the wallet.
-        if (++reads === 2)
+        // The wallet is read again after decryption: a reset replaced it.
+        if (
+          Array.isArray(keys) &&
+          keys.includes(STORAGE_KEYS.MASTER_MNEMONIC_FINGERPRINT) &&
+          ++reads === 2
+        )
           return { ...result, [STORAGE_KEYS.MASTER_MNEMONIC_FINGERPRINT]: "replaced" };
         return result;
       });
@@ -461,6 +465,9 @@ describe("security hardening", () => {
         STORAGE_KEYS.MASTER_MNEMONIC_SALT,
       ]);
 
+      // The accepted old password first resets the shared attempt counter.
+      const realSet = mockStorageSet.getMockImplementation()!;
+      mockStorageSet.mockImplementationOnce(realSet);
       mockStorageSet.mockRejectedValueOnce(new Error("storage write failed"));
 
       await expect(store.getState().changePassword("old-password", "new-password")).rejects.toThrow(

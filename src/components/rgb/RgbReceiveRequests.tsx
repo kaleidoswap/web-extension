@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { BottomSheet } from "@/components/shared/BottomSheet";
 import { RgbReceiveProgress } from "./RgbReceiveProgress";
 import { qrNetworkLogo } from "@/components/shared/qr-network-logo";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -6,7 +7,9 @@ import { Button, Icon, QrCode, RgbNetworkIcon } from "kaleido-ui";
 import * as api from "@/lib/runtime/background-api-protocol";
 import {
   canShareRgbRequest,
+  isOperationExpiredError,
   isTerminalRgbRequest,
+  pickAutoStartRgbRequest,
   rgbRequestAmountInput,
   type RgbReceiveRequest,
   type RgbRequestsView,
@@ -30,12 +33,24 @@ const labels: Record<RgbReceiveRequest["status"], string> = {
 };
 /** A waiting request a BFA mint paid names the bridge it waits for. */
 function statusLabel(r: RgbReceiveRequest, bridgeLabel: string): string {
+  if (isOperationExpiredError(r.refreshError)) return "Payment attempt expired";
   return r.status === "waiting" && r.receivePhase === "bridge" ? bridgeLabel : labels[r.status];
 }
 function amountLabel(r: RgbReceiveRequest) {
   return r.amount === null
     ? "Any amount"
     : `${rgbRequestAmountInput(r) || r.amount} ${r.ticker ?? "base units"}`;
+}
+function formatRemainingTime(expiresAt: number | null, nowMs: number): string | null {
+  if (expiresAt === null) return null;
+  const sec = Math.floor(expiresAt - nowMs / 1000);
+  if (sec <= 0) return "Expired";
+  const hours = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const remSec = sec % 60;
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  if (hours >= 1) return `${hours}h ${String(mins).padStart(2, "0")}m`;
+  return `${mins}m ${String(remSec).padStart(2, "0")}s`;
 }
 /** Keeps rgb-lib's reason: the generic hint alone cannot be diagnosed. */
 function errorHint(error: unknown): string {
@@ -55,9 +70,17 @@ export function RgbReceiveRequests({
   currentInvoice = "",
   assetId,
   outpoint,
+  compactSlot = false,
   receiveOnly = false,
   onNew,
   onCustomize,
+  onQuickAmount,
+  onQuickOptions,
+  hideQuickAmount = false,
+  expirySeconds = 86_400,
+  minConfirmations = 3,
+  quota = 1,
+  amountPolicy = "Whatever",
   onBackChange,
   autoStart = false,
   onAutoCreate,
@@ -72,10 +95,30 @@ export function RgbReceiveRequests({
   onNew?: () => void;
   /** Open the invoice form pre-seeded from the currently viewed request. */
   onCustomize?: (request: RgbReceiveRequest) => void;
+  /** Replace an unused active invoice with a new amount directly from the QR card. */
+  onQuickAmount?: (request: RgbReceiveRequest, nextAmount: string) => void;
+  /** Update expiry / minConfirmations / quota / policy directly from the QR card. */
+  onQuickOptions?: (
+    request: RgbReceiveRequest,
+    next: {
+      expirySeconds: number;
+      minConfirmations: number;
+      quota?: number;
+      amountPolicy?: "Whatever" | "Exact" | "AtLeast";
+    },
+  ) => void;
+  /** Hide inline amount editor for non-fungible collectibles (UDA). */
+  hideQuickAmount?: boolean;
+  expirySeconds?: number;
+  minConfirmations?: number;
+  quota?: number;
+  amountPolicy?: "Whatever" | "Exact" | "AtLeast";
   children?: ReactNode;
   currentInvoice?: string;
   assetId?: string;
   outpoint?: string;
+  /** Compact sheet mode for a reserved UTXO: hides duplicate headers, shows active requests first with direct Cancel/QR actions. */
+  compactSlot?: boolean;
 }) {
   const { t } = useTranslation();
   const connected = useWalletStore((s) => s.accounts.RGB_L1.connected);
@@ -105,7 +148,14 @@ export function RgbReceiveRequests({
   };
   const [creating, setCreating] = useState(false);
   const [archived, setArchived] = useState(false);
+  const [showClosedInSlot, setShowClosedInSlot] = useState(false);
   const [copied, setCopied] = useState("");
+  const [quickAmount, setQuickAmount] = useState("");
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [draftExpiry, setDraftExpiry] = useState(expirySeconds);
+  const [draftMinConf, setDraftMinConf] = useState(minConfirmations);
+  const [draftQuota, setDraftQuota] = useState(quota);
+  const [draftPolicy, setDraftPolicy] = useState<"Whatever" | "Exact" | "AtLeast">(amountPolicy);
   const [now, setNow] = useState(() => Date.now());
   const [started, setStarted] = useState<number | null>(null);
   const refresh = useCallback(
@@ -189,14 +239,25 @@ export function RgbReceiveRequests({
   const requests = scopedRequests.filter((r) =>
     receiveOnly ? !r.archived && canShareRgbRequest(r, now / 1000) : r.archived === archived,
   );
-  // One-tap receive: an unused request for any asset is as good as a new one.
+  const activeSlotRequests = compactSlot
+    ? scopedRequests.filter(
+        (r) =>
+          !r.archived &&
+          (r.status === "waiting" || r.status === "expired" || r.status === "incoming"),
+      )
+    : [];
+  const closedSlotRequests = compactSlot
+    ? scopedRequests.filter(
+        (r) => r.status === "cancelled" || r.status === "failed" || r.status === "received",
+      )
+    : [];
+  // One-tap receive: an unused healthy request for any asset is as good as a new one.
+  // Skip requests with a refresh error (e.g. OperationExpired) so a stuck request is never reopened.
   const autoStarted = useRef(false);
   useEffect(() => {
     if (!autoStart || autoStarted.current || !view || currentInvoice) return;
     autoStarted.current = true;
-    const open = requests
-      .filter((r) => !r.assetId && r.status === "waiting")
-      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    const open = pickAutoStartRgbRequest(requests);
     if (open) selectRequest(open.recipientId);
     else onAutoCreate?.();
     onAutoStartHandled?.();
@@ -235,6 +296,77 @@ export function RgbReceiveRequests({
     if (onCustomize) onCustomize(req);
     else onNew?.();
   };
+  const requestAmountInput = request ? rgbRequestAmountInput(request) : "";
+  useEffect(() => {
+    setQuickAmount(requestAmountInput);
+  }, [request?.recipientId, requestAmountInput]);
+
+  const applyQuickAmount = async () => {
+    if (!request || !onQuickAmount || inFlight.current) return;
+    const trimmed = quickAmount.trim();
+    if (trimmed === rgbRequestAmountInput(request)) return;
+    if (trimmed !== "" && (!/^\d*(\.\d*)?$/.test(trimmed) || Number(trimmed) <= 0)) {
+      setError("Enter a valid positive amount, or leave blank for any amount.");
+      return;
+    }
+    const used = (request.payments ?? []).filter(
+      (p) => p.status === "incoming" || p.status === "received",
+    ).length;
+    // Free the UTXO slot of an unused blinded request before regenerating so
+    // changing the amount inline never leaks an extra UTXO slot.
+    if (!request.witness && used === 0 && view) {
+      inFlight.current = true;
+      setBusy(true);
+      try {
+        await api.updateRgbReceiveRequest(view.scope, request.recipientId, "cancel");
+      } catch (err) {
+        setError(errorHint(err));
+        inFlight.current = false;
+        setBusy(false);
+        return;
+      } finally {
+        inFlight.current = false;
+        setBusy(false);
+      }
+    }
+    setSelected(null);
+    selectedRef.current = undefined;
+    setCreating(false);
+    onQuickAmount(request, trimmed);
+  };
+
+  const applyQuickOptions = async () => {
+    if (!request || !onQuickOptions || inFlight.current) return;
+    const used = (request.payments ?? []).filter(
+      (p) => p.status === "incoming" || p.status === "received",
+    ).length;
+    if (!request.witness && used === 0 && view) {
+      inFlight.current = true;
+      setBusy(true);
+      try {
+        await api.updateRgbReceiveRequest(view.scope, request.recipientId, "cancel");
+      } catch (err) {
+        setError(errorHint(err));
+        inFlight.current = false;
+        setBusy(false);
+        return;
+      } finally {
+        inFlight.current = false;
+        setBusy(false);
+      }
+    }
+    setOptionsOpen(false);
+    setSelected(null);
+    selectedRef.current = undefined;
+    setCreating(false);
+    onQuickOptions(request, {
+      expirySeconds: draftExpiry,
+      minConfirmations: draftMinConf,
+      quota: draftQuota,
+      amountPolicy: draftPolicy,
+    });
+  };
+
   const copy = useCallback(async () => {
     if (!fresh || !request?.invoice || !canShareRgbRequest(request, Date.now() / 1000)) return;
     try {
@@ -320,11 +452,24 @@ export function RgbReceiveRequests({
   );
   if (!connected) return <>{children}</>;
   const shareable = request && canShareRgbRequest(request, now / 1000);
-  // Under a page header the detail card carries its own refresh, so no empty row above it.
+  const operationExpired = Boolean(request && isOperationExpiredError(request.refreshError));
+  const activeRemaining = request ? formatRemainingTime(request.expiresAt, now) : null;
+  const activeQuota = request?.quota ?? 1;
+  const activePayments = request?.payments ?? [];
+  const activeUsed = activePayments.filter(
+    (p) => p.status === "incoming" || p.status === "received",
+  ).length;
+  // Under a page header (Receive RGB) or compact UTXO sheet, avoid the empty outer row:
+  // - Creating a new invoice needs no refresh bar at all.
+  // - List view places a compact refresh button inline with the section header.
   const inlineRefresh = Boolean(detail && onBackChange);
+  const hideOuterHeader =
+    inlineRefresh ||
+    (compactSlot && !detail && !creating) ||
+    Boolean(onBackChange && (showingForm || !detail));
   return (
-    <section className="space-y-4" data-testid="rgb-receive-requests">
-      {!inlineRefresh && (
+    <section className="space-y-3" data-testid="rgb-receive-requests">
+      {!hideOuterHeader && (
         <div className="flex items-center justify-between gap-3">
           {(detail || creating) && !onBackChange ? (
             <button
@@ -404,7 +549,13 @@ export function RgbReceiveRequests({
                 </h2>
                 <p
                   role="status"
-                  className={`flex items-center justify-center gap-2 text-sm ${request.status === "received" ? "text-success" : "text-white/80"}`}
+                  className={`flex items-center justify-center gap-2 text-sm ${
+                    request.status === "received"
+                      ? "text-success"
+                      : operationExpired
+                        ? "text-warning"
+                        : "text-white/80"
+                  }`}
                 >
                   <Icon
                     name={
@@ -418,6 +569,30 @@ export function RgbReceiveRequests({
                   />
                   {statusLabel(request, t("rgbPhase.checkingBridge"))}
                 </p>
+                {(activeRemaining || activeQuota > 1) && (
+                  <div className="flex items-center justify-center gap-2 text-xs">
+                    {activeQuota > 1 && (
+                      <span
+                        data-testid="rgb-request-quota"
+                        className="rounded-full bg-primary/15 px-2 py-0.5 font-semibold tabular-nums text-primary"
+                      >
+                        {activeUsed} of {activeQuota} used
+                      </span>
+                    )}
+                    {activeRemaining && (
+                      <span
+                        data-testid="rgb-request-countdown"
+                        className={`font-semibold tabular-nums ${
+                          activeRemaining === "Expired" ? "text-danger" : "text-primary"
+                        }`}
+                      >
+                        {activeRemaining === "Expired"
+                          ? "Expired"
+                          : `Expires in ${activeRemaining}`}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
               {shareable ? (
                 <>
@@ -432,6 +607,28 @@ export function RgbReceiveRequests({
                           size={188}
                           logoSrc={qrNetworkLogo("rgb")}
                         />
+                      </div>
+                    ) : operationExpired ? (
+                      <div
+                        role="alert"
+                        data-testid="rgb-operation-expired"
+                        className="flex min-h-56 w-full flex-col items-center justify-center gap-3 rounded-2xl border border-warning/25 bg-warning/10 px-4 py-5 text-center text-sm text-warning"
+                      >
+                        <Icon name="schedule" className="text-icon-lg" />
+                        <p className="leading-relaxed">
+                          This payment attempt expired. Create a new invoice and ask the sender to
+                          pay again.
+                        </p>
+                        {(children || onNew) && (
+                          <Button
+                            size="sm"
+                            variant="cta"
+                            data-testid="rgb-operation-expired-new-invoice"
+                            onClick={newRequest}
+                          >
+                            New invoice
+                          </Button>
+                        )}
                       </div>
                     ) : (
                       <div
@@ -450,23 +647,108 @@ export function RgbReceiveRequests({
                       </div>
                     )}
                   </div>
-                  <p className="text-center text-sm text-white/70">
-                    Share this invoice with the sender.
-                  </p>
+                  {fresh && onQuickAmount && request.assetId && !hideQuickAmount && (
+                    <div
+                      data-testid="rgb-request-quick-amount"
+                      className="flex items-center gap-1.5"
+                    >
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={quickAmount}
+                          onChange={(event) => setQuickAmount(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void applyQuickAmount();
+                          }}
+                          placeholder={`Optional amount (${request.ticker ?? "units"})`}
+                          aria-label="Set invoice amount"
+                          className="w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 pr-14 font-mono text-xs text-white placeholder:text-white/40 focus:border-primary focus:outline-none"
+                        />
+                        {request.ticker && (
+                          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xxs font-bold text-white/45">
+                            {request.ticker}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy || quickAmount.trim() === rgbRequestAmountInput(request)}
+                        onClick={() => void applyQuickAmount()}
+                        className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/15 disabled:opacity-40"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  )}
+                  {fresh && request.invoice && (
+                    <button
+                      type="button"
+                      onClick={() => void copy()}
+                      data-testid="rgb-request-invoice-preview"
+                      className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-left font-mono text-xs text-white/70 transition-colors hover:border-primary/40 hover:text-white"
+                    >
+                      <span className="block truncate">{request.invoice}</span>
+                    </button>
+                  )}
                   {request.witness && (
                     <p
                       role="note"
                       data-testid="rgb-request-witness-note"
                       className="rounded-xl bg-warning/10 p-3 text-xs leading-relaxed text-warning"
                     >
-                      Witness request: less private, as the sender pays to an address of this
-                      wallet. For privacy, prepare a receiving slot and make a new blinded request.
+                      Witness invoice: sender creates the output (less private than blinded).
                     </p>
+                  )}
+                  {fresh && onQuickOptions && (
+                    <button
+                      type="button"
+                      data-testid="rgb-request-options-trigger"
+                      onClick={() => {
+                        setDraftExpiry(expirySeconds);
+                        setDraftMinConf(
+                          request.minConfirmations > 0
+                            ? request.minConfirmations
+                            : minConfirmations,
+                        );
+                        setDraftQuota(request.quota ?? quota);
+                        setDraftPolicy(amountPolicy);
+                        setOptionsOpen(true);
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-white/75 transition-colors hover:bg-white/[0.06]"
+                    >
+                      <span>
+                        {request.minConfirmations > 0 ? request.minConfirmations : minConfirmations}{" "}
+                        conf. · {activeQuota}×
+                      </span>
+                      <span className="font-semibold text-primary">Options ▸</span>
+                    </button>
                   )}
                   <Button className="w-full min-h-12" disabled={!fresh} onClick={() => void copy()}>
                     <Icon name="content_copy" className="mr-2 text-icon-sm" />
                     {copied === request.invoice ? "Copied" : "Copy invoice"}
                   </Button>
+                  {activeQuota > 1 && activePayments.length > 0 && (
+                    <div
+                      data-testid="rgb-request-payments"
+                      className="space-y-1.5 border-t border-white/10 pt-3 text-left text-xs"
+                    >
+                      <p className="text-xxs font-bold uppercase tracking-wider text-white/50">
+                        Payments ({activeUsed}/{activeQuota})
+                      </p>
+                      {activePayments.map((payment, idx) => (
+                        <div
+                          key={payment.batchTransferIdx ?? idx}
+                          className="flex items-center justify-between rounded-xl bg-white/[0.04] px-2.5 py-1.5"
+                        >
+                          <span className="font-semibold text-white">
+                            {payment.receivedAmount ?? "—"} {request.ticker ?? ""}
+                          </span>
+                          <span className="text-xxs text-white/70">{labels[payment.status]}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {children && (
                     <Button
                       variant="outline"
@@ -622,28 +904,151 @@ export function RgbReceiveRequests({
           </h2>
           {children}
         </div>
-      ) : (
-        <div className="space-y-4">
-          {children && (
-            <Button className="w-full min-h-12" onClick={newRequest}>
-              <Icon name="add" className="mr-2 text-icon-sm" />
-              New request
-            </Button>
-          )}
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-medium text-white/80">
-              {receiveOnly ? "Unused requests" : archived ? "Archived requests" : "Your requests"}
+      ) : compactSlot ? (
+        <div className="space-y-3">
+          {!view && !error ? (
+            <p role="status" className="text-xs text-white/60">
+              Loading requests…
             </p>
-            {!receiveOnly && (
+          ) : activeSlotRequests.length === 0 ? (
+            <p className="rounded-xl bg-white/[0.04] p-4 text-center text-xs text-white/60">
+              No active invoices on this slot.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xxs font-bold uppercase tracking-wider text-warning/80">
+                Active ({activeSlotRequests.length}) · locking this slot
+              </p>
+              {activeSlotRequests.map((r) => (
+                <div
+                  key={r.recipientId}
+                  className="rounded-2xl border border-white/[0.08] bg-white/[0.04] p-3 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        {r.ticker ?? (r.assetId ? "RGB asset" : "Any RGB asset")} · {amountLabel(r)}
+                      </p>
+                      <p className="mt-0.5 text-xxs text-white/55">
+                        {r.status === "expired"
+                          ? "Expired"
+                          : r.expiresAt !== null
+                            ? `Expires in ${formatRemainingTime(r.expiresAt, now)}`
+                            : statusLabel(r, t("rgbPhase.checkingBridge"))}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-white/8 px-2 py-0.5 text-xxs font-semibold text-white/70 shrink-0">
+                      {r.witness ? t("rgbUx.witnessMode") : t("rgbUx.blindedLabel")}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => selectRequest(r.recipientId)}
+                      className="rounded-xl bg-white/[0.08] py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/15"
+                    >
+                      Show QR
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void update(r, "cancel")}
+                      className="rounded-xl bg-danger/15 py-1.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/25 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {closedSlotRequests.length > 0 && (
+            <div className="space-y-2 pt-1">
               <button
                 type="button"
-                aria-pressed={archived}
-                className="min-h-11 rounded-lg px-2 text-sm text-white/75 underline underline-offset-4"
-                onClick={() => setArchived(!archived)}
+                onClick={() => setShowClosedInSlot((v) => !v)}
+                className="w-full text-center text-xs text-white/45 hover:text-white/75"
               >
-                {archived ? "Show active history" : "Show archived"}
+                {showClosedInSlot
+                  ? "Hide closed requests"
+                  : `Show ${closedSlotRequests.length} closed (cancelled / failed)`}
               </button>
-            )}
+              {showClosedInSlot && (
+                <div className="space-y-1.5">
+                  {closedSlotRequests.map((r) => (
+                    <button
+                      key={r.recipientId}
+                      type="button"
+                      onClick={() => selectRequest(r.recipientId)}
+                      className="flex w-full items-center justify-between rounded-xl bg-white/[0.03] px-3 py-2 text-left text-xs text-white/55 hover:bg-white/[0.06]"
+                    >
+                      <span className="truncate">
+                        {amountLabel(r)} · {statusLabel(r, t("rgbPhase.checkingBridge"))}
+                      </span>
+                      <Icon name="chevron_right" className="text-icon-sm shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {onBackChange && (
+            <h2 ref={heading} tabIndex={-1} className="sr-only">
+              RGB requests
+            </h2>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-white/55 truncate">
+                {receiveOnly ? "Unused requests" : archived ? "Archived requests" : "Your requests"}
+              </p>
+              {view && (
+                <span className="rounded-full bg-white/8 px-2 py-0.5 text-xxs font-semibold tabular-nums text-white/65">
+                  {requests.length}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!receiveOnly && (
+                <button
+                  type="button"
+                  aria-pressed={archived}
+                  className="rounded-lg px-2 py-1 text-xs text-white/65 underline underline-offset-4 hover:text-white"
+                  onClick={() => setArchived(!archived)}
+                >
+                  {archived ? "Show active history" : "Show archived"}
+                </button>
+              )}
+              {onBackChange && (
+                <button
+                  type="button"
+                  aria-label="Refresh status"
+                  title="Refresh status"
+                  disabled={busy}
+                  onClick={() => void refresh(true)}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-white/65 transition-colors hover:bg-white/12 hover:text-white disabled:opacity-50"
+                >
+                  <Icon
+                    name="autorenew"
+                    className={`text-icon-sm ${busy ? "animate-spin motion-reduce:animate-none" : ""}`}
+                  />
+                </button>
+              )}
+              {children && (
+                <button
+                  type="button"
+                  onClick={newRequest}
+                  className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-background transition-opacity hover:opacity-90"
+                >
+                  <Icon name="add" className="text-icon-xs" />
+                  New request
+                </button>
+              )}
+            </div>
           </div>
           {!view && !error ? (
             <p role="status" className="text-sm text-white/75">
@@ -657,47 +1062,119 @@ export function RgbReceiveRequests({
             </p>
           ) : (
             <ul className="space-y-2">
-              {requests.map((r) => (
-                <li key={r.recipientId}>
-                  <button
-                    type="button"
-                    aria-label={`${r.ticker ?? (r.assetId ? "RGB asset" : "New RGB asset")} · ${amountLabel(r)} · ${statusLabel(r, t("rgbPhase.checkingBridge"))}`}
-                    onClick={() => selectRequest(r.recipientId)}
-                    className="flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                  >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/5">
-                      <RgbNetworkIcon className="size-6" alt="" />
-                    </span>
-                    <span className="min-w-0 flex-1 space-y-1">
-                      <span className="block break-words text-base font-semibold">
-                        {amountLabel(r)}
-                      </span>
-                      {r.amount === null && (
-                        <span className="block text-sm text-white/70">
-                          {r.ticker ?? (r.assetId ? "RGB asset" : "New RGB asset")}
+              {requests.map((r) => {
+                const remaining =
+                  r.status === "waiting" && r.expiresAt !== null
+                    ? formatRemainingTime(r.expiresAt, now)
+                    : null;
+                const isExpired =
+                  r.status === "expired" ||
+                  remaining === "Expired" ||
+                  isOperationExpiredError(r.refreshError);
+                const accentBar =
+                  r.status === "received"
+                    ? "bg-success"
+                    : r.status === "incoming"
+                      ? "bg-warning"
+                      : isExpired
+                        ? "bg-danger/80"
+                        : r.status === "waiting"
+                          ? "bg-primary"
+                          : "bg-white/20";
+                const statusDot =
+                  r.status === "received"
+                    ? "bg-success"
+                    : r.status === "incoming"
+                      ? "bg-warning"
+                      : isExpired
+                        ? "bg-danger"
+                        : r.status === "waiting"
+                          ? "bg-primary"
+                          : "bg-white/35";
+                const usedCount = (r.payments ?? []).filter(
+                  (p) => p.status === "incoming" || p.status === "received",
+                ).length;
+
+                return (
+                  <li key={r.recipientId}>
+                    <button
+                      type="button"
+                      aria-label={`${r.ticker ?? (r.assetId ? "RGB asset" : "New RGB asset")} · ${amountLabel(r)} · ${statusLabel(r, t("rgbPhase.checkingBridge"))}`}
+                      onClick={() => selectRequest(r.recipientId)}
+                      className="flex w-full items-stretch gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.04] p-3 text-left transition-colors hover:border-primary/40 hover:bg-white/[0.07] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <span aria-hidden className={`w-1 shrink-0 rounded-full ${accentBar}`} />
+                      <span className="min-w-0 flex-1 space-y-1.5">
+                        {/* Row 1: Amount + Blinded/Witness + Quota */}
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-bold text-white">
+                            {amountLabel(r)}
+                          </span>
+                          <span className="flex items-center gap-1 shrink-0">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xxs font-semibold ${
+                                r.witness
+                                  ? "border-info/25 bg-info/12 text-info"
+                                  : "border-primary/25 bg-primary/12 text-primary"
+                              }`}
+                            >
+                              <Icon name={r.witness ? "bolt" : "shield"} className="text-icon-xs" />
+                              {r.witness ? t("rgbUx.witnessMode") : t("rgbUx.blindedLabel")}
+                            </span>
+                            {(r.quota ?? 1) > 1 && (
+                              <span className="rounded-full bg-network-arkade/20 px-1.5 py-0.5 text-xxs font-bold tabular-nums text-network-arkade">
+                                {usedCount}/{r.quota}
+                              </span>
+                            )}
+                          </span>
                         </span>
-                      )}
-                      <span
-                        className={`flex items-center gap-1.5 text-sm ${r.status === "received" ? "text-success" : "text-white/80"}`}
-                      >
-                        {r.status === "received" && (
-                          <Icon name="check_circle" className="text-icon-sm shrink-0" />
-                        )}
-                        {statusLabel(r, t("rgbPhase.checkingBridge"))}
-                        {r.status === "waiting" && r.expiresAt !== null && r.expiresAt <= now / 1000
-                          ? " · Expired"
-                          : ""}
+
+                        {/* Row 2: Asset / purpose */}
+                        <span className="flex items-center gap-1.5 text-xs text-white/60">
+                          <RgbNetworkIcon className="size-3.5 shrink-0" alt="" />
+                          <span className="truncate">
+                            {r.ticker ?? (r.assetId ? "RGB asset" : "Any RGB asset")}
+                          </span>
+                        </span>
+
+                        {/* Row 3: Status + Expiry chip */}
+                        <span className="flex items-center justify-between gap-2 pt-0.5">
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-xxs font-medium ${
+                              r.status === "received"
+                                ? "text-success"
+                                : isExpired
+                                  ? "text-danger"
+                                  : "text-white/65"
+                            }`}
+                          >
+                            <span
+                              aria-hidden
+                              className={`size-1.5 shrink-0 rounded-full ${statusDot}`}
+                            />
+                            {statusLabel(r, t("rgbPhase.checkingBridge"))}
+                          </span>
+                          {remaining && (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-xxs font-semibold tabular-nums ${
+                                isExpired
+                                  ? "bg-danger/15 text-danger"
+                                  : "bg-white/[0.06] text-white/75"
+                              }`}
+                            >
+                              <Icon name="schedule" className="text-icon-xs opacity-75" />
+                              {remaining}
+                            </span>
+                          )}
+                        </span>
                       </span>
-                      <span className="block text-xs text-white/65">
-                        {r.createdAt
-                          ? new Date(r.createdAt * 1000).toLocaleString()
-                          : "Earlier request"}
+                      <span className="flex items-center shrink-0">
+                        <Icon name="chevron_right" className="text-icon-sm text-white/40" />
                       </span>
-                    </span>
-                    <Icon name="chevron_right" className="text-icon-sm shrink-0 text-white/60" />
-                  </button>
-                </li>
-              ))}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -707,6 +1184,134 @@ export function RgbReceiveRequests({
           {`Synchronizing RGB… ${started ? Math.floor((now - started) / 1000) : 0}s`}
         </p>
       )}
+      <BottomSheet
+        open={optionsOpen}
+        onClose={() => setOptionsOpen(false)}
+        title="Invoice options"
+        testId="rgb-request-options-sheet"
+      >
+        <div className="space-y-3 text-xs">
+          {!hideQuickAmount && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <p className="font-semibold text-white/80">Number of uses</p>
+                <span className="text-xxs text-white/45">
+                  {request?.witness ? "Unlimited (witness)" : "Max 5 (blinded)"}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[1, 3, 5, 10].map((q) => {
+                  const overLimit = !request?.witness && q > 5;
+                  return (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={overLimit}
+                      onClick={() => setDraftQuota(q)}
+                      className={`rounded-xl border py-1.5 font-bold transition-colors ${
+                        draftQuota === q
+                          ? "border-primary/60 bg-primary/15 text-primary"
+                          : "border-white/10 bg-white/[0.04] text-white/75"
+                      } ${overLimit ? "cursor-not-allowed opacity-35" : ""}`}
+                    >
+                      {q}×
+                    </button>
+                  );
+                })}
+              </div>
+              {!request?.witness && draftQuota > 1 && (
+                <p className="text-xxs text-warning">
+                  Blinded multi-use invoices keep their UTXO reserved until expiry.
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <p className="font-semibold text-white/80">Expiry</p>
+            <div className="grid grid-cols-5 gap-1.5">
+              {(
+                [
+                  ["10m", 600],
+                  ["1h", 3600],
+                  ["6h", 21_600],
+                  ["24h", 86_400],
+                  ["7d", 604_800],
+                ] as const
+              ).map(([label, secs]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setDraftExpiry(secs)}
+                  className={`rounded-xl border py-1.5 font-bold transition-colors ${
+                    draftExpiry === secs
+                      ? "border-primary/60 bg-primary/15 text-primary"
+                      : "border-white/10 bg-white/[0.04] text-white/75"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="font-semibold text-white/80">Minimum confirmations</p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[1, 3, 6].map((conf) => (
+                <button
+                  key={conf}
+                  type="button"
+                  onClick={() => setDraftMinConf(conf)}
+                  className={`rounded-xl border py-1.5 font-bold transition-colors ${
+                    draftMinConf === conf
+                      ? "border-primary/60 bg-primary/15 text-primary"
+                      : "border-white/10 bg-white/[0.04] text-white/75"
+                  }`}
+                >
+                  {conf} {conf === 1 ? "block" : "blocks"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {Boolean(request?.amount) && (
+            <div className="space-y-1.5">
+              <p className="font-semibold text-white/80">Amount policy</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ["Whatever", "Flexible"],
+                    ["Exact", "Exact"],
+                    ["AtLeast", "At least"],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setDraftPolicy(val)}
+                    className={`rounded-xl border py-1.5 font-bold transition-colors ${
+                      draftPolicy === val
+                        ? "border-primary/60 bg-primary/15 text-primary"
+                        : "border-white/10 bg-white/[0.04] text-white/75"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <Button
+            className="w-full min-h-11"
+            disabled={busy}
+            onClick={() => void applyQuickOptions()}
+          >
+            Apply to QR
+          </Button>
+        </div>
+      </BottomSheet>
     </section>
   );
 }

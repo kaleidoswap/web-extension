@@ -8,8 +8,18 @@ import {
 } from "kaleido-ui";
 
 import { SwapFormCard, type SwapFormDetailRow } from "./SwapFormCard";
-import { formatSats, formatUsdt, LIQUID_FEE_RESERVE_SAT } from "./btc-lightning-model";
-import { usesLiquidFees, type MakerEstimate, type MakerRoute } from "./maker-routes";
+import {
+  formatSats,
+  formatUsdt,
+  LIQUID_FEE_RESERVE_SAT,
+  type AmountLimitProblem,
+} from "./btc-lightning-model";
+import {
+  partnerFeeText,
+  usesLiquidFees,
+  type MakerEstimate,
+  type MakerRoute,
+} from "./maker-routes";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -17,7 +27,7 @@ interface MakerSwapInputProps {
   route: MakerRoute;
   estimate: MakerEstimate | null;
   /** Why the amount cannot be swapped: a limit, or the balance. */
-  problem: string | null;
+  problem: string | AmountLimitProblem | null;
   /** In the source's unit: sats, or USDT units from a USDT source. */
   balanceSat: number | null;
   /** Set for a USDT source: the decimals `balanceSat` and the amount use. */
@@ -102,6 +112,7 @@ export function MakerSwapInput({
           : formatUsdt(estimate.feeUsdtUnits, receiveDecimals)
         : formatSats(estimate.feeSat)
       : null;
+  const partnerFee = estimate && hasAmount ? partnerFeeText(estimate) : null;
   const availableText =
     balanceSat === null
       ? "—"
@@ -117,10 +128,18 @@ export function MakerSwapInput({
   const providerLabel =
     route.kind === "intents" ? t("makerSwap.intentsEstimate") : "KaleidoSwap maker";
 
+  const limit = problem && typeof problem === "object" ? problem : null;
+  const limitMin = limit?.kind === "min";
+  const problemLabel = limit
+    ? t(limitMin ? "makerSwap.amountTooLow" : "makerSwap.amountTooHigh")
+    : (problem as string | null);
+  const limitReachable = limit !== null && balanceSat !== null && limit.limitSat <= balanceSat;
+
   const quoteDetails: SwapFormDetailRow[] = hasAmount
     ? [
         { label: "Provider", value: providerLabel },
         { label: "Swap fee", value: feeText },
+        ...(partnerFee ? [{ label: t("makerSwap.partnerFee"), value: partnerFee }] : []),
       ]
     : [];
 
@@ -192,7 +211,20 @@ export function MakerSwapInput({
         }
         quoteDetails={quoteDetails}
         routeNotice={routeNotice}
-        submitLabel={problem ?? "Review"}
+        warning={
+          limit
+            ? tr(limitMin ? "makerSwap.minimumIs" : "makerSwap.maximumIs", {
+                limit: formatSats(limit.limitSat),
+              })
+            : null
+        }
+        warningActionLabel={
+          limitReachable ? t(limitMin ? "makerSwap.useMinimum" : "makerSwap.useMaximum") : undefined
+        }
+        onWarningAction={
+          limitReachable ? () => onFromInputChange(String(limit.limitSat)) : undefined
+        }
+        submitLabel={problemLabel ?? "Review"}
         submitIcon={<Icon name="receipt_long" className="text-icon-lg" />}
         submitVariant={!hasAmount ? "default" : problem ? "cta-gradient" : "cta"}
         submitDisabled={!hasAmount || Boolean(problem)}

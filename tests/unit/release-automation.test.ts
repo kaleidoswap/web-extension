@@ -36,6 +36,7 @@ describe("checkReleaseTag", () => {
     pkgVersion: "0.2.0",
     manifestVersion: "0.2.0",
     changelog: CHANGELOG,
+    whatsNew: '{ version: "0.2.0", items: [] }',
   };
 
   it("passes when tag, package, manifest and changelog all agree", () => {
@@ -59,6 +60,11 @@ describe("checkReleaseTag", () => {
     );
   });
 
+  it("rejects a final release without its What's new notes", () => {
+    const result = checkReleaseTag({ ...base, whatsNew: '{ version: "0.1.0", items: [] }' });
+    expect(result.errors).toEqual(['src/lib/whats-new.ts has no entry for "0.2.0"']);
+  });
+
   it("rejects a tag missing the v prefix", () => {
     const result = checkReleaseTag({ ...base, tag: "0.2.0" });
     expect(result.ok).toBe(false);
@@ -79,6 +85,7 @@ describe("checkReleaseTag", () => {
       pkgVersion: "0.2.1-beta.1",
       manifestVersion: "0.2.1",
       changelog: "## [0.2.1-beta.1] — 2026-08-01\n\nNotes.\n",
+      whatsNew: "",
     });
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
@@ -90,6 +97,7 @@ describe("checkReleaseTag", () => {
       pkgVersion: "0.2.0",
       manifestVersion: "0.2.1",
       changelog: "## [0.2.1-beta.1] — 2026-08-01\n\nNotes.\n",
+      whatsNew: "",
     });
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toContain("package.json.version");

@@ -23,6 +23,8 @@ export interface MakerSubmarineEstimate {
   /** What the maker is expected to ask this wallet to lock: the most it will lock. */
   readonly lockupSat: number;
   readonly feeSat: number;
+  /** The partner's part of `feeSat`, when the maker declares one. */
+  readonly partnerFeeSat?: number;
 }
 
 /**
@@ -89,6 +91,9 @@ export function useMakerSubmarineSend(args: {
       invoiceSat: invoiceAmountSat,
       lockupSat,
       feeSat: lockupSat - invoiceAmountSat,
+      ...(terms.partnerPercent
+        ? { partnerFeeSat: Math.round((invoiceAmountSat * terms.partnerPercent) / 100) }
+        : {}),
     };
     const issue: MakerSubmarineIssue | null =
       invoiceAmountSat < terms.minSat

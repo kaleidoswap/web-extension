@@ -51,6 +51,7 @@ describe("classifyTransferError — verified pre-broadcast failures", () => {
     ["No uncolored UTXOs are available (hint: call createutxos)", "insufficient-allocations"],
     ["Insufficient total assignments for asset: rgb:abc", "insufficient-assignments"],
     ["Not enough assets", "insufficient-assignments"],
+    ["Insufficient bitcoin funds: needed 3600, available 3200", "insufficient-balance"],
   ];
 
   for (const [message, category] of preBroadcast) {
@@ -98,9 +99,12 @@ describe("extractTransferList", () => {
     expect(extractTransferList({ transfers: [{ status: "Settled" }] })).toHaveLength(1);
   });
 
-  it("yields an empty list for anything else", () => {
-    expect(extractTransferList(null)).toEqual([]);
-    expect(extractTransferList("nope")).toEqual([]);
+  it("does not read anything else as an empty list", () => {
+    for (const raw of [null, "nope", {}, { transfers: "nope" }]) {
+      expect(extractTransferList(raw)).toBeNull();
+      expect(assessTransferSubmission(raw).state).toBe("unknown");
+    }
+    expect(assessTransferSubmission([]).state).toBe("not-submitted");
   });
 });
 
@@ -138,9 +142,9 @@ describe("assessTransferSubmission", () => {
     ];
     expect(assessTransferSubmission(history).state).toBe("not-submitted");
     // The same statuses on a send row still count.
-    expect(
-      assessTransferSubmission([{ status: "WaitingCounterparty", kind: "Send" }]).state,
-    ).toBe("submitted");
+    expect(assessTransferSubmission([{ status: "WaitingCounterparty", kind: "Send" }]).state).toBe(
+      "submitted",
+    );
   });
 
   it("treats a transport that cannot answer as unknown, not as an empty wallet", () => {

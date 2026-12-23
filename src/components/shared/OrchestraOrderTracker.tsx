@@ -8,6 +8,7 @@
  * completion copy differ between them, so those are passed in as props.
  */
 import { useCallback } from "react";
+import { FlowVisual } from "@/components/shared/FlowVisual";
 import { Spinner } from "@/components/shared/spinner";
 import { cn, Icon, useToast } from "kaleido-ui";
 import { useCopy } from "@/hooks/use-copy";
@@ -78,7 +79,15 @@ export function OrchestraOrderTracker({
       <div className="text-center py-4">
         {order.status === "completed" ? (
           <div className="space-y-2">
-            <Icon name="check_circle" className="text-4xl text-primary" />
+            <FlowVisual
+              kind="bridge"
+              state="done"
+              fromNetwork={from.ticker}
+              toNetwork={to.ticker}
+              fromIconUrl={from.chainIconUrl ?? from.assetIconUrl}
+              toIconUrl={to.chainIconUrl ?? to.assetIconUrl}
+              size={108}
+            />
             <p className="text-lg font-semibold text-white">{completionTitle}</p>
             <p className="text-sm text-muted-foreground">{completionSubtitle}</p>
           </div>
@@ -92,7 +101,15 @@ export function OrchestraOrderTracker({
           </div>
         ) : (
           <div className="space-y-2">
-            <Icon name="sync" className="text-4xl text-warning animate-pulse" />
+            <FlowVisual
+              kind="bridge"
+              state="active"
+              fromNetwork={from.ticker}
+              toNetwork={to.ticker}
+              fromIconUrl={from.chainIconUrl ?? from.assetIconUrl}
+              toIconUrl={to.chainIconUrl ?? to.assetIconUrl}
+              size={108}
+            />
             <p className="text-lg font-semibold text-white">
               {STATUS_LABELS[order.status] ?? order.status}
             </p>

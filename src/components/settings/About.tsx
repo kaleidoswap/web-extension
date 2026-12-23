@@ -10,10 +10,17 @@ import {
   KaleidoswapMark,
 } from "kaleido-ui";
 import { useWalletStore } from "@/store/wallet-store";
-import { getVersionLabel } from "@/lib/diagnostics";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { WhatsNewSheet } from "@/components/WhatsNew";
+import { getExtensionVersion, getVersionLabel } from "@/lib/diagnostics";
+import { latestRelease } from "@/lib/whats-new";
 
 export function About() {
+  const { t } = useTranslation();
   const goBack = useWalletStore((s) => s.goBack);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const release = latestRelease(getExtensionVersion());
   const openLink = (url: string) => {
     window.open(url, "_blank", "noopener,noreferrer");
   };
@@ -93,6 +100,29 @@ export function About() {
             </h2>
 
             <div className="space-y-2">
+              {release && (
+                <button
+                  onClick={() => setWhatsNewOpen(true)}
+                  className="w-full p-4 rounded-xl bg-card  hover:border-primary/20 transition-all flex items-center justify-between group"
+                >
+                  <div className="flex items-center gap-3">
+                    <Icon name="info" className="text-primary" />
+                    <div className="text-left">
+                      <p className="text-sm font-medium text-white group-hover:text-primary transition-colors">
+                        {t("whatsNew.title")}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {t("whatsNew.version", { version: release.version })}
+                      </p>
+                    </div>
+                  </div>
+                  <Icon
+                    name="chevron_right"
+                    className="text-muted-foreground group-hover:text-primary"
+                  />
+                </button>
+              )}
+
               <button
                 onClick={() => openLink("https://github.com/kaleidoswap")}
                 className="w-full p-4 rounded-xl bg-card  hover:border-primary/20 transition-all flex items-center justify-between group"
@@ -170,6 +200,14 @@ export function About() {
           </div>
         </main>
       </ScrollArea>
+
+      {release && (
+        <WhatsNewSheet
+          open={whatsNewOpen}
+          releases={[release]}
+          onClose={() => setWhatsNewOpen(false)}
+        />
+      )}
     </div>
   );
 }

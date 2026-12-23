@@ -53,6 +53,10 @@ vi.mock("kaleidoswap", () => {
       }),
     },
     SwapScript: {
+      fromChain: () => ({
+        prepareLiquidRefund: sdk.prepareLiquidRefund,
+        free: () => undefined,
+      }),
       fromSubmarine: () => ({
         prepareLiquidRefund: sdk.prepareLiquidRefund,
         prepareRgbRefund: sdk.prepareRgbRefund,
@@ -499,6 +503,29 @@ describe("an asset submarine the maker reports claimed", () => {
 // ── L-USDT refunds ─────────────────────────────────────────────────────────
 
 describe("L-USDT refund", () => {
+  it("takes back a chain swap's lock the maker abandoned, once the user confirmed", async () => {
+    sdk.status = "transaction.refunded.confirmed";
+    await seed(
+      lusdtSubmarine({
+        kind: "chain",
+        status: "transaction.refunded.confirmed",
+        createResponse: {
+          id: "l1",
+          claimDetails: {},
+          lockupDetails: { timeoutBlockHeight: TIMEOUT },
+        },
+      }),
+    );
+    expect((await refundMakerV2Swap("l1", deps())).state).toBe("awaiting-confirmation");
+    const waiting = await refundMakerV2Swap("l1", deps(), undefined, { userConfirmed: true });
+    expect(waiting).toMatchObject({ state: "waiting", refundableAtHeight: TIMEOUT });
+    chain.tip = TIMEOUT;
+    expect(await refundMakerV2Swap("l1", deps())).toEqual({
+      state: "broadcast",
+      txid: REFUND_TXID,
+    });
+  });
+
   it("waits for the timeout when the maker failed the swap: no cooperative path", async () => {
     sdk.status = "swap.expired";
     await seed(lusdtSubmarine({ status: "swap.expired" }));

@@ -26,6 +26,9 @@ import { isIntegrationEnabled } from "./helpers/_helpers";
 
 const integrationEnabled = isIntegrationEnabled("BARK_INTEGRATION");
 
+// Never capture traces/screenshots/videos — this spec may use a funded signet mnemonic.
+test.use({ trace: "off", screenshot: "off", video: "off" });
+
 const SIGNET_ARK_SERVER = "https://ark.signet.2nd.dev";
 const SIGNET_ESPLORA = "https://esplora.signet.2nd.dev";
 

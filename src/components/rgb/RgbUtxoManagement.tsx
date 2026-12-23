@@ -1,17 +1,10 @@
 import { RgbReceiveRequests } from "./RgbReceiveRequests";
+import { BottomSheet } from "@/components/shared/BottomSheet";
 import { Spinner } from "@/components/shared/spinner";
+import { BTC_ASSET_ID } from "@/types/wallet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Button,
-  CopyIcon,
-  DisclosureCard,
-  Icon,
-  RgbNetworkIcon,
-  ToneBadge,
-  cn,
-  useToast,
-} from "kaleido-ui";
+import { Button, CopyIcon, DisclosureCard, Icon, cn, useToast } from "kaleido-ui";
 import * as backgroundApi from "@/lib/runtime/background-api-protocol";
 import type { RgbUnspent } from "@/lib/runtime/background-api-protocol";
 import { CreateRgbUtxosModal } from "./CreateRgbUtxosModal";
@@ -21,6 +14,11 @@ import { formatSmallUnits } from "@/lib/assets/amounts";
 import { explorerTxUrl } from "@/lib/explorer";
 import type { WalletAccountNetwork } from "@/lib/wallet/networks";
 import { getAssignmentAmount } from "@/protocols/rgb/assignment";
+import {
+  DEFAULT_MAX_ALLOCATIONS_PER_UTXO,
+  rgbUtxoFreeSlots,
+  rgbUtxoUsedSlots,
+} from "@/lib/transfers/rgb-receive-preparation";
 
 type FilterKey = "all" | "colorable" | "colored" | "reserved" | "normal";
 
@@ -111,6 +109,8 @@ export function RgbUtxoManagement() {
   const translateError = useTranslateCaughtError();
   const assetInventory = useWalletStore((s) => s.assetInventory);
   const walletAssets = useWalletStore((s) => s.assets);
+  const setCurrentView = useWalletStore((s) => s.setCurrentView);
+  const setDepositPreSelectedAssetId = useWalletStore((s) => s.setDepositPreSelectedAssetId);
   const rgbNetwork = useWalletStore((s) =>
     s.accounts.RGB_L1.connected ? s.accounts.RGB_L1.network : s.accounts.RGB.network,
   ) as WalletAccountNetwork | undefined;
@@ -123,6 +123,11 @@ export function RgbUtxoManagement() {
   const [requestOutpoint, setRequestOutpoint] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [copiedOutpoint, setCopiedOutpoint] = useState<string | null>(null);
+  const [expiredRequests, setExpiredRequests] = useState<{
+    scope: string;
+    ids: string[];
+  } | null>(null);
+  const [releasingExpired, setReleasingExpired] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -151,13 +156,62 @@ export function RgbUtxoManagement() {
     setError(null);
     try {
       const response = await backgroundApi.listRgbUnspents();
-      setUnspents(response.unspents ?? []);
+      const nextUnspents = response.unspents ?? [];
+      setUnspents(nextUnspents);
+      if (
+        nextUnspents.some(isReserved) &&
+        typeof backgroundApi.listRgbReceiveRequests === "function"
+      ) {
+        try {
+          const reqView = await backgroundApi.listRgbReceiveRequests(false);
+          const nowSec = Date.now() / 1000;
+          const expiredIds = (reqView?.requests ?? [])
+            .filter(
+              (r) =>
+                !r.witness &&
+                (r.status === "expired" ||
+                  (r.status === "waiting" && r.expiresAt !== null && r.expiresAt <= nowSec)),
+            )
+            .map((r) => r.recipientId);
+          setExpiredRequests(
+            reqView?.scope && expiredIds.length > 0
+              ? { scope: reqView.scope, ids: expiredIds }
+              : null,
+          );
+        } catch {
+          setExpiredRequests(null);
+        }
+      } else {
+        setExpiredRequests(null);
+      }
     } catch (err) {
       setError(translateError(err, tRef.current("rgbUx.loadFailed")));
     } finally {
       setLoading(false);
     }
   }, [translateError]);
+
+  const handleReleaseExpired = async () => {
+    if (!expiredRequests || releasingExpired) return;
+    setReleasingExpired(true);
+    try {
+      for (const recipientId of expiredRequests.ids) {
+        await backgroundApi.updateRgbReceiveRequest(expiredRequests.scope, recipientId, "cancel");
+      }
+      toast({
+        title: "Expired slots released",
+        description: "Your receiving slots are ready to use again.",
+      });
+      await refresh();
+    } catch (err) {
+      toast({
+        title: translateError(err, t("rgbUx.loadFailed")),
+        variant: "destructive",
+      });
+    } finally {
+      setReleasingExpired(false);
+    }
+  };
 
   useEffect(() => {
     void refresh();
@@ -211,7 +265,13 @@ export function RgbUtxoManagement() {
     [toast, t],
   );
 
-  const hasReadySlots = buckets.colorable.length > 0;
+  const totalFreeSlots = useMemo(
+    () => (unspents ?? []).reduce((sum, u) => sum + rgbUtxoFreeSlots(u), 0),
+    [unspents],
+  );
+  const readySlotDisplayCount =
+    buckets.colorable.length > 0 ? buckets.colorable.length : totalFreeSlots;
+  const hasReadySlots = readySlotDisplayCount > 0;
   const readinessDotClass =
     unspents === null
       ? "bg-white/30"
@@ -225,9 +285,9 @@ export function RgbUtxoManagement() {
     unspents === null
       ? t("rgbUx.loadingUtxos")
       : hasReadySlots
-        ? buckets.colorable.length === 1
+        ? readySlotDisplayCount === 1
           ? t("rgbUx.slotsReadyOne")
-          : t("rgbUx.slotsReadyMany", { count: buckets.colorable.length })
+          : t("rgbUx.slotsReadyMany", { count: readySlotDisplayCount })
         : buckets.reserved.length > 0
           ? t("rgbUx.allSlotsReserved")
           : t("rgbUx.noSlotsReady");
@@ -249,8 +309,8 @@ export function RgbUtxoManagement() {
 
   return (
     <div className="space-y-3" data-testid="rgb-utxo-management">
-      {/* Summary & primary action card */}
-      <div className="rounded-2xl bg-white/5 p-3.5 space-y-3">
+      {/* Clean summary card: 2 key numbers + slot bar + primary CTA */}
+      <div className="rounded-2xl border border-white/[0.07] bg-white/[0.04] p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className={cn("size-2 shrink-0 rounded-full", readinessDotClass)} aria-hidden />
@@ -261,7 +321,7 @@ export function RgbUtxoManagement() {
             onClick={() => void refresh()}
             aria-label={t("rgbUx.refresh")}
             title={t("rgbUx.refresh")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-white"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full text-white/50 transition-colors hover:bg-white/10 hover:text-white"
           >
             <Icon
               name="autorenew"
@@ -270,50 +330,124 @@ export function RgbUtxoManagement() {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-xl bg-white/[0.04] px-3 py-2.5">
+        <div className="grid grid-cols-2 gap-3 border-t border-white/[0.06] pt-3">
+          <div>
             <p className="text-xxs text-white/50">{t("rgbUx.feeBalanceLabel")}</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-white">
+            <p className="mt-0.5 text-base font-bold tabular-nums text-white">
               {normalSats.toLocaleString()}{" "}
-              <span className="text-xxs font-normal text-white/60">sats</span>
+              <span className="text-xxs font-normal text-white/50">sats</span>
             </p>
-            <p className="mt-0.5 text-xxs text-white/45 truncate">
+            <p className="text-xxs text-white/40 truncate">
               {t(buckets.normal.length === 1 ? "rgbUx.coinCountOne" : "rgbUx.coinCount", {
                 count: buckets.normal.length,
               })}
             </p>
           </div>
 
-          <div className="rounded-xl bg-white/[0.04] px-3 py-2.5">
+          <div className="border-l border-white/[0.06] pl-3">
             <p className="text-xxs text-white/50">{t("rgbUx.rgbBalanceLabel")}</p>
-            <p className="mt-0.5 text-sm font-bold tabular-nums text-white">
+            <p className="mt-0.5 text-base font-bold tabular-nums text-white">
               {rgbSats.toLocaleString()}{" "}
-              <span className="text-xxs font-normal text-white/60">sats</span>
+              <span className="text-xxs font-normal text-white/50">sats</span>
             </p>
-            <p className="mt-0.5 text-xxs text-white/45 truncate">{rgbSublabel}</p>
+            <p className="text-xxs text-white/40 truncate">{rgbSublabel}</p>
           </div>
         </div>
 
-        <Button
-          variant={hasReadySlots ? "surface" : "cta"}
-          size="sm"
-          className={cn("w-full", hasReadySlots && "border border-white/10")}
-          onClick={() => setShowCreateModal(true)}
-          data-testid="rgb-prepare-colorable"
-        >
-          <span className="flex items-center justify-center gap-2">
-            <Icon name={hasReadySlots ? "add" : "layers"} className="text-icon-md" />
-            {hasReadySlots ? t("rgbUx.prepareMoreSlots") : t("rgbUx.prepareColorable")}
-          </span>
-        </Button>
+        {/* Visual Slot Map: aligned color segments + matching dotted legend */}
+        {buckets.colored.length + buckets.reserved.length + buckets.colorable.length > 0 && (
+          <div className="space-y-1.5" data-testid="rgb-slot-map">
+            <div className="flex items-center gap-1">
+              {buckets.colored.map((u) => (
+                <span
+                  key={u.utxo.outpoint}
+                  title={t("rgbUx.colored")}
+                  className="h-1.5 flex-1 rounded-full bg-network-arkade"
+                />
+              ))}
+              {buckets.reserved.map((u) => (
+                <span
+                  key={u.utxo.outpoint}
+                  title={t("rgbUx.reserved")}
+                  className="h-1.5 flex-1 rounded-full bg-warning/80"
+                />
+              ))}
+              {buckets.colorable.map((u) => (
+                <span
+                  key={u.utxo.outpoint}
+                  title={t("rgbUx.colorableFree")}
+                  className="h-1.5 flex-1 rounded-full bg-primary/75"
+                />
+              ))}
+            </div>
+            <div className="flex items-center justify-between text-xxs text-white/50">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-1.5 rounded-full bg-network-arkade" aria-hidden />
+                {buckets.colored.length} {t("rgbUx.filterColored").toLowerCase()}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-1.5 rounded-full bg-warning" aria-hidden />
+                {buckets.reserved.length} {t("rgbUx.filterReserved").toLowerCase()}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-1.5 rounded-full bg-primary" aria-hidden />
+                {buckets.colorable.length} {t("rgbUx.filterColorable").toLowerCase()}
+              </span>
+            </div>
+          </div>
+        )}
 
-        <p className="text-center text-xxs leading-relaxed text-white/55">
-          {needsBtcForFees
-            ? t("rgbUx.needBtcForSlots")
-            : hasReadySlots
-              ? t("rgbUx.prepareReadyHint")
-              : t("rgbUx.prepareHint")}
-        </p>
+        {expiredRequests && expiredRequests.ids.length > 0 && (
+          <div
+            data-testid="rgb-release-expired-banner"
+            className="flex items-center justify-between gap-2 rounded-xl border border-warning/25 bg-warning/10 px-3 py-2"
+          >
+            <p className="text-xs font-semibold text-warning">
+              {expiredRequests.ids.length === 1
+                ? "1 slot locked by an expired invoice"
+                : `${expiredRequests.ids.length} slots locked by expired invoices`}
+            </p>
+            <button
+              type="button"
+              disabled={releasingExpired}
+              onClick={() => void handleReleaseExpired()}
+              className="shrink-0 rounded-lg bg-warning px-2.5 py-1 text-xxs font-bold text-background transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {releasingExpired ? "Releasing…" : "Release"}
+            </button>
+          </div>
+        )}
+
+        {needsBtcForFees && setCurrentView ? (
+          <Button
+            variant="cta"
+            size="sm"
+            className="w-full"
+            onClick={() => {
+              setDepositPreSelectedAssetId?.(BTC_ASSET_ID);
+              setCurrentView("deposit");
+            }}
+            data-testid="rgb-deposit-btc-for-slots"
+          >
+            <span className="flex items-center justify-center gap-2">
+              <Icon name="currency_bitcoin" className="text-icon-md" />
+              Deposit BTC
+            </span>
+          </Button>
+        ) : (
+          <Button
+            variant={hasReadySlots ? "surface" : "cta"}
+            size="sm"
+            className={cn("w-full", hasReadySlots && "border border-white/10")}
+            onClick={() => setShowCreateModal(true)}
+            data-testid="rgb-prepare-colorable"
+          >
+            <span className="flex items-center justify-center gap-2">
+              <Icon name={hasReadySlots ? "add" : "layers"} className="text-icon-md" />
+              {hasReadySlots ? t("rgbUx.prepareMoreSlots") : t("rgbUx.prepareColorable")}
+            </span>
+          </Button>
+        )}
       </div>
 
       {/* Filter bar (wrapping so nothing is clipped off-screen) */}
@@ -372,24 +506,24 @@ export function RgbUtxoManagement() {
         </div>
       )}
 
-      {requestOutpoint !== null && (
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-xxs text-white/60">
+      <BottomSheet
+        open={requestOutpoint !== null}
+        onClose={() => {
+          setRequestOutpoint(null);
+          void refresh();
+        }}
+        title={t("rgbUx.reservedSlotTitle")}
+        testId="rgb-utxo-linked-requests-sheet"
+      >
+        {requestOutpoint !== null && (
+          <div className="space-y-3">
+            <p className="-mt-2 font-mono text-xxs text-white/45">
               {shortenOutpoint(requestOutpoint)}
-            </span>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-white/80 hover:bg-white/10 hover:text-white"
-              onClick={() => setRequestOutpoint(null)}
-            >
-              <Icon name="close" className="text-icon-sm" />
-              {t("rgbUx.closeLinkedRequests")}
-            </button>
+            </p>
+            <RgbReceiveRequests outpoint={requestOutpoint || undefined} compactSlot />
           </div>
-          <RgbReceiveRequests outpoint={requestOutpoint || undefined} />
-        </section>
-      )}
+        )}
+      </BottomSheet>
 
       <DisclosureCard
         title={t("rgbUx.howItWorksTitle")}
@@ -482,15 +616,18 @@ function UtxoCard({
 }) {
   const { t } = useTranslation();
   const reserved = isReserved(unspent);
+  const usedSlots = unspent.utxo.colorable ? rgbUtxoUsedSlots(unspent) : 0;
   const [txid] = unspent.utxo.outpoint.split(":");
   const txUrl = explorerTxUrl("RGB-L1", network, txid);
 
+  // Match bucketize() precedence: reserved slots always render as reserved,
+  // while still displaying any RGB allocations carried on the same UTXO below.
   const kind = !unspent.utxo.colorable
     ? ("normal" as const)
-    : unspent.rgb_allocations.length > 0
-      ? ("colored" as const)
-      : reserved
-        ? ("reserved" as const)
+    : reserved
+      ? ("reserved" as const)
+      : unspent.rgb_allocations.length > 0
+        ? ("colored" as const)
         : ("colorable" as const);
 
   const meta = {
@@ -528,94 +665,112 @@ function UtxoCard({
     },
   }[kind];
 
+  // Clean, scannable flat card with 4px semantic accent bar (no triple nested borders)
+  const accentBar = {
+    normal: "bg-white/40",
+    colored: "bg-network-arkade",
+    reserved: "bg-warning",
+    colorable: "bg-primary",
+  }[kind];
+
   return (
-    <div className="rounded-2xl bg-white/5 p-3 space-y-2.5" data-testid="rgb-utxo-card">
-      {/* Main human-readable row */}
-      <div className="flex items-start gap-2.5">
+    <div
+      className="rounded-2xl border border-white/[0.06] bg-white/[0.04] px-3.5 py-3 space-y-2"
+      data-testid="rgb-utxo-card"
+    >
+      <div className="flex items-start gap-3">
         <span
           aria-hidden
-          className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-full mt-0.5",
-            meta.iconBg,
-          )}
-        >
-          {kind === "colored" ? (
-            <RgbNetworkIcon className="size-4" alt="" />
+          className={cn("mt-0.5 w-1 self-stretch rounded-full shrink-0", accentBar)}
+        />
+
+        <div className="min-w-0 flex-1 space-y-1.5">
+          {kind === "colored" && unspent.rgb_allocations.length > 0 ? (
+            <div className="space-y-1">
+              {unspent.rgb_allocations.map((allocation, i) => {
+                const { assetId, rawAmount, settled } = getAllocationLabel(allocation);
+                const asset = assetId ? assetMap.get(assetId) : undefined;
+                const displayAmount = formatAllocationAmount(rawAmount, asset);
+                return (
+                  <div key={i} className="flex items-baseline justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white tabular-nums truncate">
+                        {displayAmount}
+                      </p>
+                      <p className="text-xxs text-white/50 truncate">
+                        {asset?.name || asset?.ticker || shortenAssetId(assetId)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {!settled && (
+                        <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-xxs font-semibold text-warning">
+                          {t("rgbUx.pendingAllocation")}
+                        </span>
+                      )}
+                      <span className="font-mono text-xs text-white/55 tabular-nums">
+                        {unspent.utxo.btc_amount.toLocaleString()} sats
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
-            <Icon name={meta.iconName} className="text-icon-sm" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white truncate">{meta.title}</p>
+                <p className="text-xxs text-white/50 truncate">
+                  {kind === "reserved" && (unspent.pending_blinded ?? 0) > 1
+                    ? `${unspent.pending_blinded} open invoices`
+                    : meta.subtitle}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {kind === "reserved" ? (
+                  <button
+                    type="button"
+                    onClick={onRequests}
+                    className="rounded-lg bg-warning/15 px-2.5 py-1 text-xs font-semibold text-warning transition-colors hover:bg-warning/25"
+                  >
+                    Manage
+                  </button>
+                ) : (
+                  <span className="font-mono text-xs font-semibold text-white/80 tabular-nums">
+                    {unspent.utxo.btc_amount.toLocaleString()}{" "}
+                    <span className="font-normal text-white/45">sats</span>
+                  </span>
+                )}
+              </div>
+            </div>
           )}
-        </span>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-white truncate">{meta.title}</p>
-            <p className="text-sm font-bold text-white tabular-nums shrink-0">
-              {unspent.utxo.btc_amount.toLocaleString()}{" "}
-              <span className="text-xxs font-normal text-white/60">sats</span>
-            </p>
-          </div>
-
-          <div className="mt-0.5 flex items-center justify-between gap-2">
-            <p className="text-xs text-white/60 truncate">{meta.subtitle}</p>
-            <span className="shrink-0 whitespace-nowrap">
-              <ToneBadge tone={meta.tone}>{meta.badge}</ToneBadge>
-            </span>
-          </div>
+          {kind === "reserved" && unspent.rgb_allocations.length > 0 && (
+            <div className="space-y-1 border-t border-white/[0.06] pt-1.5">
+              {unspent.rgb_allocations.map((allocation, i) => {
+                const { assetId, rawAmount } = getAllocationLabel(allocation);
+                const asset = assetId ? assetMap.get(assetId) : undefined;
+                return (
+                  <div key={i} className="flex items-center justify-between text-xs text-white/80">
+                    <span className="truncate">{asset?.name || shortenAssetId(assetId)}</span>
+                    <span className="font-bold tabular-nums">
+                      {formatAllocationAmount(rawAmount, asset)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* RGB asset allocations */}
-      {unspent.rgb_allocations.length > 0 && (
-        <div className="rounded-xl bg-white/[0.04] px-2.5 py-2 space-y-1.5">
-          <p className="text-xxs font-bold uppercase tracking-wider text-white/45">
-            {t("rgbUx.rgbAllocations")}
-          </p>
-          {unspent.rgb_allocations.map((allocation, i) => {
-            const { assetId, rawAmount, settled } = getAllocationLabel(allocation);
-            const asset = assetId ? assetMap.get(assetId) : undefined;
-            const displayAmount = formatAllocationAmount(rawAmount, asset);
-            return (
-              <div key={i} className="flex items-center justify-between gap-2 text-xs">
-                <div className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-white/85">
-                    {asset?.name || asset?.ticker || shortenAssetId(assetId)}
-                  </span>
-                  {asset && (
-                    <span className="block truncate font-mono text-xxs text-white/40">
-                      {shortenAssetId(assetId)}
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {!settled && (
-                    <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-xxs font-semibold text-warning">
-                      {t("rgbUx.pendingAllocation")}
-                    </span>
-                  )}
-                  <span className="font-bold text-white tabular-nums">{displayAmount}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Action for reserved UTXO */}
-      {reserved && (
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 text-xs font-medium text-warning hover:underline"
-          onClick={onRequests}
-        >
-          <Icon name="receipt_long" className="text-icon-sm" />
-          {t("rgbUx.viewReservingRequests")}
-        </button>
-      )}
-
-      {/* Technical outpoint footer */}
-      <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
-        <span className="font-mono text-xxs text-white/45 truncate">
+      {/* Subtle 1-line technical footer */}
+      <div className="flex items-center justify-between gap-2 border-t border-white/[0.05] pt-1.5 pl-4">
+        <span className="font-mono text-xxs text-white/35 truncate">
           {shortenOutpoint(unspent.utxo.outpoint)}
+          {kind === "reserved" ? ` · ${unspent.utxo.btc_amount.toLocaleString()} sats` : ""}
+          {unspent.utxo.colorable && usedSlots > 0
+            ? ` · ${usedSlots} of ${DEFAULT_MAX_ALLOCATIONS_PER_UTXO} slots used`
+            : ""}
         </span>
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -623,7 +778,7 @@ function UtxoCard({
             onClick={onCopy}
             aria-label={copied ? t("rgbUx.copiedOutpoint") : t("rgbUx.copyOutpoint")}
             title={copied ? t("rgbUx.copiedOutpoint") : t("rgbUx.copyOutpoint")}
-            className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xxs text-white/50 transition-colors hover:bg-white/10 hover:text-white"
+            className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xxs text-white/40 transition-colors hover:bg-white/10 hover:text-white"
           >
             <CopyIcon copied={copied} />
           </button>
@@ -634,7 +789,7 @@ function UtxoCard({
               rel="noopener noreferrer"
               aria-label={t("rgbUx.openInExplorerShort")}
               title={t("rgbUx.openInExplorer")}
-              className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xxs text-white/50 transition-colors hover:bg-white/10 hover:text-white"
+              className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xxs text-white/40 transition-colors hover:bg-white/10 hover:text-white"
             >
               <span>{t("rgbUx.openInExplorerShort")}</span>
               <Icon name="open_in_new" size="xs" />

@@ -66,7 +66,12 @@ export function LiquidAccountSettings() {
     };
   }, [account.connected]);
 
-  const [network, setNetworkState] = useState<LiquidNetwork>(DEFAULT_LIQUID_NETWORK);
+  const [network, setNetworkState] = useState<LiquidNetwork>(() =>
+    LIQUID_NETWORKS.includes(account.network as LiquidNetwork)
+      ? (account.network as LiquidNetwork)
+      : DEFAULT_LIQUID_NETWORK,
+  );
+  const [loaded, setLoaded] = useState(false);
   const [waterfalls, setWaterfalls] = useState(DEFAULT_LIQUID_WATERFALLS);
   const [allowDefaultEsploraFallback, setAllowDefaultEsploraFallback] = useState(false);
   const [esploraUrl, setEsploraUrl] = useState(getDefaultLiquidWaterfalls(DEFAULT_LIQUID_NETWORK));
@@ -78,23 +83,26 @@ export function LiquidAccountSettings() {
 
   // Prefill from persisted config, else keep the quick-sync defaults.
   useEffect(() => {
-    void chrome.storage.local.get(STORAGE_KEYS.PROTOCOLS).then((stored) => {
-      const cfg = (stored[STORAGE_KEYS.PROTOCOLS] as Record<string, Record<string, unknown>>)
-        ?.liquid;
-      if (!cfg) return;
-      const net =
-        typeof cfg.network === "string" && LIQUID_NETWORKS.includes(cfg.network as LiquidNetwork)
-          ? (cfg.network as LiquidNetwork)
-          : DEFAULT_LIQUID_NETWORK;
-      const sync = resolveLiquidSync(net, {
-        esploraUrl: typeof cfg.esploraUrl === "string" ? cfg.esploraUrl : undefined,
-        waterfalls: typeof cfg.waterfalls === "boolean" ? cfg.waterfalls : undefined,
-      });
-      setNetworkState(net);
-      setWaterfalls(sync.waterfalls);
-      setAllowDefaultEsploraFallback(sync.waterfalls && cfg.allowDefaultEsploraFallback === true);
-      setEsploraUrl(sync.esploraUrl);
-    });
+    void chrome.storage.local
+      .get(STORAGE_KEYS.PROTOCOLS)
+      .then((stored) => {
+        const cfg = (stored[STORAGE_KEYS.PROTOCOLS] as Record<string, Record<string, unknown>>)
+          ?.liquid;
+        if (!cfg) return;
+        const net =
+          typeof cfg.network === "string" && LIQUID_NETWORKS.includes(cfg.network as LiquidNetwork)
+            ? (cfg.network as LiquidNetwork)
+            : DEFAULT_LIQUID_NETWORK;
+        const sync = resolveLiquidSync(net, {
+          esploraUrl: typeof cfg.esploraUrl === "string" ? cfg.esploraUrl : undefined,
+          waterfalls: typeof cfg.waterfalls === "boolean" ? cfg.waterfalls : undefined,
+        });
+        setNetworkState(net);
+        setWaterfalls(sync.waterfalls);
+        setAllowDefaultEsploraFallback(sync.waterfalls && cfg.allowDefaultEsploraFallback === true);
+        setEsploraUrl(sync.esploraUrl);
+      })
+      .finally(() => setLoaded(true));
   }, []);
 
   // Switching network re-seeds the (editable) endpoint default.
@@ -181,6 +189,7 @@ export function LiquidAccountSettings() {
     }
   };
 
+  const pending = !loaded && "invisible";
   const status: "ready" | "offline" | "optional" = account.connected
     ? "ready"
     : account.configured
@@ -198,7 +207,7 @@ export function LiquidAccountSettings() {
       >
         <AccountStatusPills status={status} network={network} />
 
-        <div className="space-y-2">
+        <div className={cn("space-y-2", pending)}>
           <Label>Network</Label>
           <div className="flex gap-2">
             {LIQUID_NETWORKS.map((net) => (
@@ -220,7 +229,7 @@ export function LiquidAccountSettings() {
           <p className="text-xs text-muted-foreground">Switching resets the endpoint below.</p>
         </div>
 
-        <div className="space-y-2">
+        <div className={cn("space-y-2", pending)}>
           <Label>Sync speed</Label>
           <div className="flex gap-2">
             {(
@@ -268,7 +277,7 @@ export function LiquidAccountSettings() {
           )}
         </div>
 
-        <div className="space-y-2">
+        <div className={cn("space-y-2", pending)}>
           <Label htmlFor="liquid-esplora">{waterfalls ? "Waterfalls URL" : "Esplora URL"}</Label>
           <Input
             id="liquid-esplora"
@@ -304,7 +313,7 @@ export function LiquidAccountSettings() {
         )}
 
         <div className="flex flex-col gap-2">
-          <Button onClick={handleConnect} disabled={isConnecting || disconnecting}>
+          <Button onClick={handleConnect} disabled={!loaded || isConnecting || disconnecting}>
             {isConnecting ? "Connecting…" : account.connected ? "Reconnect" : "Connect"}
           </Button>
           {account.connected && (

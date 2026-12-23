@@ -1,4 +1,5 @@
 import { log } from "@/lib/log";
+import { BTC_PRICE_CACHE_KEY, type PriceCache } from "./price-cache";
 /**
  * BTC Price Service — runs in the background service worker.
  *
@@ -13,11 +14,6 @@ import { log } from "@/lib/log";
  */
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-
-interface PriceCache {
-  prices: Record<string, number>; // currency → USD-equivalent price
-  timestamp: number;
-}
 
 let cache: PriceCache | null = null;
 
@@ -123,7 +119,7 @@ export async function fetchPrices(currencies: string[] = ["USD"]): Promise<Recor
     cache = { prices: { ...base, ...prices }, timestamp: Date.now() };
     // Persist to session storage so popup can read immediately
     try {
-      await chrome.storage.session.set({ btcPriceCache: cache });
+      await chrome.storage.session.set({ [BTC_PRICE_CACHE_KEY]: cache });
     } catch {
       // session storage may not be available in all contexts
     }
@@ -149,9 +145,9 @@ export async function getPrice(currency: string = "USD"): Promise<number> {
  */
 export async function seedCacheFromStorage(): Promise<void> {
   try {
-    const result = await chrome.storage.session.get("btcPriceCache");
-    if (result.btcPriceCache) {
-      const stored = result.btcPriceCache as PriceCache;
+    const result = await chrome.storage.session.get(BTC_PRICE_CACHE_KEY);
+    if (result[BTC_PRICE_CACHE_KEY]) {
+      const stored = result[BTC_PRICE_CACHE_KEY] as PriceCache;
       // Only use if fresher than TTL
       if (Date.now() - stored.timestamp < CACHE_TTL_MS) {
         cache = stored;

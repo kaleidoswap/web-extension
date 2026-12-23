@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import * as backgroundApi from "@/lib/runtime/background-api-protocol";
 import { log } from "@/lib/log";
@@ -54,6 +54,10 @@ export function useSwapData(args: UseSwapDataArgs): UseSwapDataResult {
   const [toTicker, setToTicker] = useState("");
   const [nodePubkey, setNodePubkey] = useState("");
 
+  // The asset the default pair was last chosen for, or null while there is no
+  // pair to choose from. A reload keeps the pair the user is on.
+  const defaultPairChosenFor = useRef<string | null>(null);
+
   const reload = useCallback(() => {
     setReloadNonce((value) => value + 1);
     setInitError(null);
@@ -72,6 +76,7 @@ export function useSwapData(args: UseSwapDataArgs): UseSwapDataResult {
       setNodePubkey("");
       setFromTicker(DEFAULT_FROM_TICKER);
       setToTicker("");
+      defaultPairChosenFor.current = null;
       setIsInitializing(false);
       return () => {
         isCancelled = true;
@@ -124,9 +129,16 @@ export function useSwapData(args: UseSwapDataArgs): UseSwapDataResult {
         setPairs(combinedPairs);
         setNodePubkey(pubkeyResponse?.pubkey ?? "");
 
-        const selection = getInitialSwapSelection(combinedPairs, selectedAssetTicker);
-        setFromTicker(selection.fromTicker);
-        setToTicker(selection.toTicker);
+        // Choosing the default pair again on a refresh would move the tickers
+        // under an amount the user typed for another pair. The effect below
+        // still replaces a pair the reload made unavailable.
+        const chosenFor = selectedAssetTicker ?? "";
+        if (defaultPairChosenFor.current !== chosenFor) {
+          const selection = getInitialSwapSelection(combinedPairs, selectedAssetTicker);
+          setFromTicker(selection.fromTicker);
+          setToTicker(selection.toTicker);
+          defaultPairChosenFor.current = combinedPairs.length > 0 ? chosenFor : null;
+        }
       })
       .catch((error: unknown) => {
         if (isCancelled) return;

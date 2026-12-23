@@ -1,0 +1,55 @@
+/* Prototypes for the motion gallery only. Nothing here ships. */
+@keyframes proto-shard {
+  from {
+    transform: translate(0, 0) rotate(0deg) scale(0.4);
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes proto-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.proto-shard {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: proto-shard 0.75s cubic-bezier(0.15, 0.7, 0.3, 1) 0.18s both;
+}
+.proto-check {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: proto-draw 0.32s ease-out 0.22s forwards;
+}
+.proto-hold-ring {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.25s ease-out;
+}
+.proto-hold[data-holding] .proto-hold-ring {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 1.1s linear;
+}
+.proto-hold[data-holding] .proto-hold-core {
+  transform: scale(0.94);
+}
+.proto-hold-core {
+  transition: transform 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-shard {
+    display: none;
+  }
+  .proto-check {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

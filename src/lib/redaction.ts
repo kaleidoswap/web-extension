@@ -21,6 +21,9 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/\blnbcrt[a-z0-9]{20,}\b/gi, "lnbcrt…<REDACTED>"],
   // Spark addresses
   [/\bsp1[a-z0-9]{20,}\b/gi, "sp1…<REDACTED>"],
+  [/\bspark(?:rt|t)?1[a-z0-9]{20,}\b/gi, "spark1…<REDACTED>"],
+  // Liquid addresses (mainnet / testnet / regtest)
+  [/\b(?:lq|tlq|el)1[ac-hj-np-z02-9]{20,}\b/gi, "lq1…<REDACTED>"],
   // Arkade / RGB invoices (best-effort)
   [/\bark1[a-z0-9]{20,}\b/gi, "ark1…<REDACTED>"],
   [/\brgb:[A-Za-z0-9$+!*'(),/:.\-_]{20,}/g, "rgb:<REDACTED>"],
@@ -64,10 +67,10 @@ function redactHex(input: string): string {
 }
 
 const MNEMONIC_PATTERN = /\b(?:[a-z]{3,8})(?:\s+[a-z]{3,8}){11,}\b/g;
-const HTTP_URL_PATTERN = /\bhttps?:\/\/[^\s'"]+/gi;
+const URL_WITH_CREDS_PATTERN = /\b(?:https?|wss?):\/\/[^\s'"]+/gi;
 
-function sanitizeHttpUrls(input: string): string {
-  return input.replace(HTTP_URL_PATTERN, (candidate) => {
+function sanitizeUrls(input: string): string {
+  return input.replace(URL_WITH_CREDS_PATTERN, (candidate) => {
     try {
       const url = new URL(candidate);
       url.username = "";
@@ -86,7 +89,7 @@ function sanitizeHttpUrls(input: string): string {
  * Idempotent — already-redacted strings pass through unchanged.
  */
 export function redactSensitive(input: string): string {
-  let out = redactHex(sanitizeHttpUrls(input));
+  let out = redactHex(sanitizeUrls(input));
   // Older session logs and error messages may already contain serialized
   // objects. A raw secret field can contain another object or an array, so
   // omit the whole line instead of trying to guess where that value ends.

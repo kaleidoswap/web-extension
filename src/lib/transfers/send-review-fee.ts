@@ -64,7 +64,14 @@ export function arkadeAmountIssueMessage(
 
 export type SendReviewFee =
   /** A fee paid on top of the amount, or out of it when `deducted`. */
-  | { kind: "amount"; feeSat: number; exact: boolean; deducted: boolean }
+  | {
+      kind: "amount";
+      feeSat: number;
+      exact: boolean;
+      deducted: boolean;
+      /** The part of `feeSat` that goes to the partner of a maker swap. */
+      partnerFeeSat?: number;
+    }
   /** The rail charges no network fee for this send. */
   | { kind: "none" }
   /** A fee is charged but its size is not known before the send. */

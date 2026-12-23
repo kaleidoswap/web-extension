@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import * as backgroundApi from "@/lib/runtime/background-api-protocol";
 import { STORAGE_KEYS } from "@/lib/runtime/storage-keys";
 import {
-  testFundsRecentlyDripped,
+  isAlreadyFundedError,
+  testFundsClaimed,
   testFundsTargets,
   type TestFaucetDripResult,
 } from "@/lib/test-faucet";
@@ -17,7 +18,7 @@ type State =
   | { kind: "idle" }
   | { kind: "busy" }
   | { kind: "done"; sent: string[]; failed: string[] }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; claimed: boolean };
 
 function summarize(r: TestFaucetDripResult): { sent: string[]; failed: string[] } {
   const sent: string[] = [];
@@ -44,7 +45,7 @@ export function TestFundsCard() {
   const accountNetworks = useWalletStore((s) => s.accountNetworks);
   const [state, setState] = useState<State>({ kind: "loading" });
 
-  // Hidden for a day after the faucet funded this wallet: it would refuse a second drip.
+  // Shown only until the faucet has funded this wallet.
   useEffect(() => {
     let cancelled = false;
     chrome.storage.local
@@ -54,7 +55,7 @@ export function TestFundsCard() {
       .then((last) => {
         if (cancelled) return;
         setState((s) =>
-          s.kind === "loading" ? { kind: testFundsRecentlyDripped(last) ? "hidden" : "idle" } : s,
+          s.kind === "loading" ? { kind: testFundsClaimed(last) ? "hidden" : "idle" } : s,
         );
       });
     return () => {
@@ -77,7 +78,11 @@ export function TestFundsCard() {
       const result = await backgroundApi.requestTestFunds(targets);
       setState({ kind: "done", ...summarize(result) });
     } catch (e) {
-      setState({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+      setState({
+        kind: "error",
+        message: e instanceof Error ? e.message : String(e),
+        claimed: isAlreadyFundedError(e),
+      });
     }
   };
 
@@ -98,7 +103,7 @@ export function TestFundsCard() {
           {state.kind === "done" && state.failed.length > 0 && (
             <p className="mt-0.5 text-xxs leading-snug text-warning">{state.failed.join(" · ")}</p>
           )}
-          {state.kind !== "done" && (
+          {state.kind !== "done" && !(state.kind === "error" && state.claimed) && (
             <button
               type="button"
               onClick={run}

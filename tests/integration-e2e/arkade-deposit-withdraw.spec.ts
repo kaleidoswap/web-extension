@@ -24,6 +24,9 @@ import { importWalletPopup, getPopupReceiveAddress, popupWithdraw } from "./help
 
 const integrationEnabled = isIntegrationEnabled("ARKADE_INTEGRATION");
 
+// Never capture traces/screenshots/videos — this spec imports a funded faucet mnemonic.
+test.use({ trace: "off", screenshot: "off", video: "off" });
+
 test.describe("Arkade (signet) — in-browser faucet deposit / withdraw", () => {
   test.skip(
     !integrationEnabled,

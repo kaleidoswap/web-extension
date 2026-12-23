@@ -9,6 +9,7 @@ import { FIAT_CURRENCIES } from "@/lib/assets/fiat-currencies";
 import {
   SWAP_NETWORK_CHOICES,
   SWAP_ENVIRONMENT_LABELS,
+  accountSwapEnvironment,
   isSwapNetworkChoice,
   type SwapEnvironment,
 } from "@/lib/swap/environments";
@@ -36,6 +37,7 @@ import {
 import { bottomNavItems } from "./shared/bottom-nav-items";
 import { canOpenInTab, openInTab } from "@/lib/runtime/view-context";
 import { getVersionLabel } from "@/lib/diagnostics";
+import { Skeleton } from "@/components/shared/skeleton";
 
 // Flat flag SVGs vendored from flag-icons (MIT) — see public/icons/flags/LICENSE.
 const LANGUAGE_FLAGS: Record<string, string> = {
@@ -63,7 +65,7 @@ export function Settings() {
   const { t } = useTranslation();
   const lightningAddressHandle = useLightningAddressHandle();
   const accounts = useWalletStore((state) => state.accounts);
-  const { state: makerNetworkState } = useMakerNetworkState(accounts);
+  const { state: makerNetworkState, failed: makerNetworkFailed } = useMakerNetworkState(accounts);
   const setCurrentView = useWalletStore((state) => state.setCurrentView);
   const setLocked = useWalletStore((state) => state.setLocked);
   const resetWallet = useWalletStore((state) => state.resetWallet);
@@ -90,6 +92,19 @@ export function Settings() {
     selectorPanelHeights.language,
     selectorPanelHeights.swapNetwork,
   );
+
+  const showSwapNetwork = connectedSwapEnvironments(accounts, makerNetworkState).some(
+    (env) => env !== "mainnet",
+  );
+  // The maker's answer can take over a second; hold the row's place when the
+  // account networks already point to a test network.
+  const swapNetworkExpected =
+    makerNetworkState === null &&
+    !makerNetworkFailed &&
+    Object.entries(accounts).some(([id, account]) => {
+      const env = account.connected ? accountSwapEnvironment(id, account.network) : null;
+      return env !== null && env !== "mainnet";
+    });
 
   const handleDisconnectWallet = async () => {
     setIsDisconnecting(true);
@@ -260,9 +275,8 @@ export function Settings() {
             />
           </div>
 
-          {connectedSwapEnvironments(accounts, makerNetworkState).some(
-            (env) => env !== "mainnet",
-          ) && (
+          {swapNetworkExpected && <Skeleton className="h-13 rounded-xl" tone="card" />}
+          {showSwapNetwork && (
             <div
               className="flex items-center justify-between gap-2 rounded-xl bg-card px-3 py-2"
               data-testid="settings-swap-network"

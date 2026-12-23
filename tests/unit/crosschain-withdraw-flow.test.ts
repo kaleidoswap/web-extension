@@ -76,6 +76,7 @@ async function open(mode: "send" | "receive", amount = "5000") {
 const quote = (over: Record<string, unknown>) => ({
   quoteId: "q1",
   depositAddress: "sp1deposit",
+  expiresAt: "2099-01-01T00:00:00.000Z",
   ...over,
 });
 
@@ -155,6 +156,20 @@ describe("cross-chain withdraw: what is paid is what was reviewed", () => {
     api.orchestraCreateQuote.mockResolvedValue(quote({ amountIn: "5000" }));
     await run(() => cc.submitWithdraw());
     expect(api.sendPayment).toHaveBeenCalledOnce();
+  });
+
+  it("does not pay an expired quote, or one that needs a deposit memo", async () => {
+    await open("send");
+    for (const over of [
+      { expiresAt: "2000-01-01T00:00:00.000Z" },
+      { expiresAt: undefined },
+      { priceValidUntil: "2000-01-01T00:00:00.000Z" },
+      { depositMemo: "memo-1" },
+    ]) {
+      api.orchestraCreateQuote.mockResolvedValue(quote({ amountIn: "5000", ...over }));
+      await run(() => cc.submitWithdraw());
+      expect(api.sendPayment).not.toHaveBeenCalled();
+    }
   });
 
   it("finishes a paid withdrawal to another recipient before paying a new one", async () => {

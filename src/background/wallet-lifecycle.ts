@@ -349,6 +349,7 @@ export function createWalletLifecycle({
       // Last, once nothing holds the old wallet open; the reset stays in
       // progress until it is done, so no new wallet opens over it.
       await wipeStoresOrThrow();
+      log.clear();
     };
     trackWalletCleanup(cleanup(), cleanup);
   }

@@ -28,6 +28,26 @@ import type { IntentsLockup } from "@/lib/intents/locked-balance";
 /** Legacy namespace, retained only for migration tests. Never scan it as current history. */
 export const SWAP_KEY_PREFIX = "arkade:intents:swap:";
 
+/**
+ * Marker written right before `wallet.send()` for an Intents send, cleared once
+ * `notifyFunded()` records the funded swap. If the send throws after broadcast
+ * or the SW restarts mid-flight, the swap record stays in `prepared`, and this
+ * marker tells outcome checks, balance adjustment, and Activity that funds may
+ * already be on the wire.
+ */
+export const FUNDING_ATTEMPTED_PREFIX = "arkade:intents:funding-attempted:";
+
+export async function markArkadeIntentsFundingAttempted(rfqId: string): Promise<void> {
+  await chrome.storage.local
+    .set({ [`${FUNDING_ATTEMPTED_PREFIX}${rfqId}`]: Date.now() })
+    .catch(() => undefined);
+  invalidateArkadeIntentsLockups();
+}
+
+export async function clearArkadeIntentsFundingAttempted(rfqId: string): Promise<void> {
+  await chrome.storage.local.remove(`${FUNDING_ATTEMPTED_PREFIX}${rfqId}`).catch(() => undefined);
+}
+
 /** Match the engine's wallet/network scope, including its ownership-checked legacy adoption. */
 async function currentSwapPrefix(): Promise<string | null> {
   if (!arkadeClientManager.isInitialized()) return null;
@@ -60,6 +80,8 @@ export interface ArkadeIntentsSwapView {
   /** Terminal evidence — the Arkade txid that settled or refunded it. */
   resolvedTxid?: string;
   fundingTxid?: string;
+  /** True when `wallet.send()` was started for this send before `notifyFunded` completed. */
+  fundingAttempted?: boolean;
   /** Why the manager gave up on this swap, when `phase === "failed"`. */
   failureReason?: string;
   /** The solver that signed the quote (x-only pubkey hex). */
@@ -139,7 +161,11 @@ function quoteSats(value: number | string | undefined): number {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : 0;
 }
 
-function toView(record: ArkadeSwapRecord, nowSeconds: number): ArkadeIntentsSwapView {
+function toView(
+  record: ArkadeSwapRecord,
+  nowSeconds: number,
+  fundingAttempted = false,
+): ArkadeIntentsSwapView {
   const fromAmountSats = quoteSats(record.quote?.from_amount);
   const toAmountSats = quoteSats(record.quote?.to_amount);
   return {
@@ -155,6 +181,7 @@ function toView(record: ArkadeSwapRecord, nowSeconds: number): ArkadeIntentsSwap
     refundLocktime: record.quote?.refund_locktime,
     resolvedTxid: record.resolvedTxid,
     fundingTxid: record.fundingTxid,
+    ...(fundingAttempted ? { fundingAttempted: true } : {}),
     failureReason: record.failureReason,
     solverPubkey:
       typeof record.quote?.solver_pubkey === "string" ? record.quote.solver_pubkey : undefined,
@@ -182,7 +209,10 @@ export async function listArkadeIntentsSwaps(): Promise<ArkadeIntentsSwapView[]>
   for (const [key, value] of Object.entries(all ?? {})) {
     if (!key.startsWith(prefix) || typeof value !== "string") continue;
     try {
-      views.push(toView(JSON.parse(value) as ArkadeSwapRecord, nowSeconds));
+      const record = JSON.parse(value) as ArkadeSwapRecord;
+      const fundingAttempted =
+        !isTerminal(record.phase) && Boolean(all?.[`${FUNDING_ATTEMPTED_PREFIX}${record.id}`]);
+      views.push(toView(record, nowSeconds, fundingAttempted));
     } catch (error) {
       log.warn(`[ArkadeIntents] Skipping unreadable swap record ${key}:`, error);
     }
@@ -239,12 +269,18 @@ async function readLockups(prefix: string): Promise<IntentsLockup[]> {
       continue;
     }
     if (record.route !== "arkade:BTC->lightning:BTC" || isTerminal(record.phase)) continue;
-    if (typeof record.fundingTxid !== "string" || !record.fundingTxid) continue;
+    const hasTxid = typeof record.fundingTxid === "string" && record.fundingTxid.length > 0;
+    const fundingAttempted = Boolean(all?.[`${FUNDING_ATTEMPTED_PREFIX}${record.id}`]);
+    const hasAmbiguousOrReconciledLockup =
+      record.phase === "funded" || (record.phase === "prepared" && fundingAttempted);
+    if (!hasTxid && !hasAmbiguousOrReconciledLockup) continue;
     const amountSats =
       typeof record.fundAmountSats === "number"
         ? record.fundAmountSats
         : quoteSats(record.quote?.from_amount);
-    if (amountSats > 0) lockups.push({ fundingTxid: record.fundingTxid, amountSats });
+    if (amountSats > 0) {
+      lockups.push({ fundingTxid: hasTxid ? record.fundingTxid! : record.id, amountSats });
+    }
   }
   return lockups;
 }
@@ -275,7 +311,11 @@ export async function arkadeIntentsSendOutcome(
     const hash = (record.quote?.profile as { payment_hash?: unknown } | undefined)?.payment_hash;
     if (typeof hash !== "string" || hash.toLowerCase() !== wanted) continue;
     if (record.phase === "settled") return "succeeded";
-    if (!["prepared", "refunded", "cancelled"].includes(record.phase)) pending = true;
+    if (record.phase === "prepared") {
+      if (all?.[`${FUNDING_ATTEMPTED_PREFIX}${record.id}`]) pending = true;
+    } else if (!["refunded", "cancelled"].includes(record.phase)) {
+      pending = true;
+    }
   }
   return pending ? "pending" : "failed";
 }

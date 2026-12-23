@@ -120,7 +120,7 @@ function persistUnlockThrottle(): void {
     });
 }
 
-/** Reload the persisted throttle after a service-worker restart. */
+/** Reload the persisted throttle after a service-worker restart or UI update. */
 export async function hydrateUnlockThrottle(): Promise<void> {
   try {
     const stored = await chrome.storage.local.get(STORAGE_KEYS.UNLOCK_THROTTLE);
@@ -128,10 +128,10 @@ export async function hydrateUnlockThrottle(): Promise<void> {
       { failures?: unknown; lockedUntil?: unknown } | undefined;
     if (!state) return;
     if (typeof state.failures === "number" && Number.isFinite(state.failures)) {
-      unlockFailures = Math.max(unlockFailures, state.failures);
+      unlockFailures = Math.max(0, Math.floor(state.failures));
     }
     if (typeof state.lockedUntil === "number" && Number.isFinite(state.lockedUntil)) {
-      unlockLockedUntil = Math.max(unlockLockedUntil, state.lockedUntil);
+      unlockLockedUntil = Math.max(0, state.lockedUntil);
     }
   } catch {
     /* unreadable throttle state — keep the in-memory counters */

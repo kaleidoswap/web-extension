@@ -329,6 +329,7 @@ export const pt: TranslationSchema = {
   },
 
   common: {
+    tryAgainIn: "Tente novamente em {{seconds}}s",
     appName: "KaleidoSwap",
     close: "Fechar",
     copy: "Copiar",
@@ -1712,6 +1713,13 @@ export const pt: TranslationSchema = {
     arriving: "A caminho da sua carteira",
     limits: "Limites: {{limits}}",
     feeTerms: "Taxa do maker {{fee}}",
+    partnerFee: "Taxa do parceiro (incluída)",
+    amountTooLow: "Valor muito baixo",
+    amountTooHigh: "Valor muito alto",
+    minimumIs: "O mínimo para este swap é {{limit}}.",
+    maximumIs: "O máximo para este swap é {{limit}}.",
+    useMinimum: "Usar mínimo",
+    useMaximum: "Usar máximo",
     lbtcFeeNotice:
       "As taxas de rede são pagas em L-BTC: mantenha pelo menos {{amount}} de L-BTC na sua conta Liquid.",
     lbtcHeld: "Você tem {{amount}}.",
@@ -1955,5 +1963,27 @@ export const pt: TranslationSchema = {
     busy: "Pedindo ao faucet…",
     sent: "A caminho: {{assets}}. Aparecem em alguns minutos.",
     nothingSent: "O faucet não enviou nada.",
+  },
+  whatsNew: {
+    title: "Novidades",
+    version: "Versão {{version}}",
+    gotIt: "Entendi",
+    fullChangelog: "Registro de alterações completo",
+    releases: {
+      v1_0_4: {
+        paymentTerms:
+          "Pagamentos Spark e Arkade param se o valor ou o token for diferente do que você confirmou.",
+        refunds: "Swaps: mais depósitos presos podem ser reembolsados, inclusive USDT na Liquid.",
+        partnerFee: "Os swaps mostram a taxa do parceiro incluída no preço.",
+        siteSends:
+          "Envios pedidos por sites aguardam até que um envio anterior de resultado incerto seja esclarecido.",
+      },
+      v1_0_3: {
+        rgbMainnet: "O RGB na mainnet voltou a se conectar de forma confiável.",
+        assetDetail: "Os detalhes do ativo mostram como seu saldo está dividido entre as redes.",
+        saferSwaps: "Swaps e saques fazem mais verificações antes de mover fundos.",
+        lnd: "Nós LND: os pagamentos e sua consulta voltaram a funcionar.",
+      },
+    },
   },
 };

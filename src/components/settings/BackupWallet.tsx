@@ -12,6 +12,8 @@ import {
   type IconName,
 } from "kaleido-ui";
 
+import { useTranslation } from "react-i18next";
+import { usePasswordBackoff } from "@/hooks/use-password-backoff";
 import { useWalletStore } from "@/store/wallet-store";
 
 import { formatBackupTimestamp } from "./backup-wallet-helpers";
@@ -76,6 +78,10 @@ function RecoveryPhraseSection({ controller }: { controller: BackupController })
 }
 
 function SeedRevealOrUnlock({ controller }: { controller: BackupController }) {
+  const { t } = useTranslation();
+  const { isLockedOut: passwordLockedOut, remainingSeconds: passwordBackoffSeconds } =
+    usePasswordBackoff();
+
   if (controller.recoverySecret) {
     return (
       <SecretRevealCard
@@ -93,6 +99,7 @@ function SeedRevealOrUnlock({ controller }: { controller: BackupController }) {
       className="rounded-2xl border border-white/[0.06] bg-card p-5 shadow-inner"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!controller.passkeyWallet && passwordLockedOut) return;
         void controller.unlockRecoveryPhrase();
       }}
     >
@@ -128,6 +135,11 @@ function SeedRevealOrUnlock({ controller }: { controller: BackupController }) {
             />
           </>
         )}
+        {!controller.passkeyWallet && passwordLockedOut && (
+          <p className="text-xs text-danger" data-testid="password-backoff-countdown">
+            {t("common.tryAgainIn", { seconds: passwordBackoffSeconds })}
+          </p>
+        )}
         <Button
           type="submit"
           variant="h1"
@@ -136,18 +148,26 @@ function SeedRevealOrUnlock({ controller }: { controller: BackupController }) {
           disabled={
             controller.isLocked ||
             controller.isDecryptingRecoveryPhrase ||
-            (!controller.passkeyWallet && !controller.recoveryPassword)
+            (!controller.passkeyWallet && (!controller.recoveryPassword || passwordLockedOut))
           }
         >
           <Icon
-            name={controller.isDecryptingRecoveryPhrase ? "sync" : "lock_open"}
+            name={
+              controller.isDecryptingRecoveryPhrase
+                ? "sync"
+                : !controller.passkeyWallet && passwordLockedOut
+                  ? "hourglass_top"
+                  : "lock_open"
+            }
             className="text-icon-lg"
           />
           {controller.isDecryptingRecoveryPhrase
             ? "Verifying..."
             : controller.passkeyWallet
               ? "Verify Passkey"
-              : "Decrypt Recovery Phrase"}
+              : passwordLockedOut
+                ? t("common.tryAgainIn", { seconds: passwordBackoffSeconds })
+                : "Decrypt Recovery Phrase"}
         </Button>
       </div>
     </form>

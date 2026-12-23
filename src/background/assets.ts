@@ -858,7 +858,7 @@ export async function handleAssetMessage(params: {
           ...(colored > 0 ? { colored } : {}),
           ...(coloredUnconfirmed > 0 ? { coloredUnconfirmed } : {}),
         };
-        log.info(`[RGB-L1] GET_ONCHAIN_BALANCE →`, JSON.stringify(result));
+        log.info(`[RGB-L1] GET_ONCHAIN_BALANCE ok`, { hasColored: colored > 0 });
         return result;
       }
       // Node-backed RGB_LN: the RLN node's BTC balance only updates after a sync.

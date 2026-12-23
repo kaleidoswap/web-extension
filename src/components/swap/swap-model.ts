@@ -245,7 +245,7 @@ export function getSwapPairIdentity(pair: SwapPair): string {
 
 export function getSwapAssetOptionId(pair: SwapPair, asset: SwapPairAsset): string {
   const venue = pair.venue ?? "kaleidoswap";
-  const protocol = getPairAssetProtocol(asset) ?? (isBtcTicker(asset.ticker) ? "BTC" : "UNKNOWN");
+  const protocol = getPairAssetProtocol(asset) ?? (isNativeBtcAsset(asset) ? "BTC" : "UNKNOWN");
   return `${venue}:${protocol}:${getAssetId(asset)}`;
 }
 
@@ -255,6 +255,40 @@ export function isBtcTicker(ticker: string): boolean {
 
 export function isBtcAssetId(assetId: string): boolean {
   return assetId.toLowerCase() === "btc";
+}
+
+/**
+ * True only when the asset represents native Bitcoin — never an RGB or other
+ * token that happens to carry the ticker "BTC".
+ */
+export function isNativeBtcAsset(
+  asset:
+    | {
+        ticker?: string;
+        asset_id?: string;
+        protocol_ids?: { BTC?: string; RGB?: string; SPARK?: string; ARKADE?: string };
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!asset) return false;
+  const rgbId = asset.protocol_ids?.RGB?.trim();
+  if (rgbId && !isBtcAssetId(rgbId)) return false;
+  const identified = asset.asset_id?.trim();
+  if (identified) {
+    if (isBtcAssetId(identified)) return true;
+    // RGB contract IDs (rgb:...) or non-BTC token IDs are never native BTC,
+    // even if the token's ticker happens to be "BTC".
+    if (identified.includes(":") || identified.startsWith("btkn1")) return false;
+  }
+  if (asset.protocol_ids?.BTC) return true;
+  if (asset.protocol_ids?.SPARK && !isBtcAssetId(asset.protocol_ids.SPARK)) {
+    // Spark native BTC uses the all-02 pubkey; btkn1... or other IDs are tokens.
+    if (asset.protocol_ids.SPARK.startsWith("btkn1") || asset.protocol_ids.SPARK.includes(":")) {
+      return false;
+    }
+  }
+  return typeof asset.ticker === "string" && isBtcTicker(asset.ticker);
 }
 
 export function bestLayer(assetId: string, _side: "from" | "to"): string {
@@ -463,7 +497,7 @@ export function parseInputToApiAmount(
 
   if (!asset) return 0;
 
-  if (isBtcTicker(asset.ticker)) {
+  if (isNativeBtcAsset(asset)) {
     const sats = parseRawAmount(num, getBtcInputPrecision(bitcoinUnit));
     return btcRawUnit === "msat" ? sats * MSATS_PER_SAT : sats;
   }
@@ -584,8 +618,8 @@ export function getSwapSubmitState(args: {
 }
 
 export function formatQuoteToAmount(quote: SwapQuoteView, bitcoinUnit: BitcoinUnit): string {
-  const { ticker, amount, precision } = quote.to_asset;
-  if (isBtcTicker(ticker)) {
+  const { amount, precision } = quote.to_asset;
+  if (isNativeBtcAsset(quote.to_asset)) {
     const sats = isFlashnetQuote(quote) ? Math.round(amount) : Math.round(amount / MSATS_PER_SAT);
 
     if (bitcoinUnit === "BTC") {
@@ -774,20 +808,32 @@ export function validateSwapStringDetailed(
    */
   const assetMatches = (expected: string, actual: string): boolean => {
     if (normalizeAsset(actual) === normalizeAsset(expected)) return true;
-    // Ticker fallback path: only accept when the EXPECTED side is a ticker
-    // shorthand and the ACTUAL side is a canonical id. The reverse would
-    // mean the maker downgraded a canonical id to a ticker — which we
-    // should never accept.
-    if (looksLikeTickerShorthand(expected) && actual.includes(":")) return true;
+    // Ticker fallback path: only accept when the EXPECTED side is a non-BTC
+    // ticker shorthand and the ACTUAL side is a canonical RGB contract id.
+    // Never let a native BTC expectation match an RGB token, and never accept
+    // arbitrary colon-containing strings.
+    if (
+      looksLikeTickerShorthand(expected) &&
+      !isBtcTicker(expected) &&
+      /^rgb:[A-Za-z0-9_-]{3,}$/.test(actual)
+    ) {
+      return true;
+    }
     return false;
   };
 
+  const parseStrictUint = (raw: string): number | null => {
+    if (!/^\d+$/.test(raw)) return null;
+    const n = Number(raw);
+    return Number.isSafeInteger(n) ? n : null;
+  };
+
   const expectedFromAmount = fromAmount;
-  const actualFromAmount = parseInt(swapFromAmount, 10);
-  if (actualFromAmount !== expectedFromAmount) {
+  const actualFromAmount = parseStrictUint(swapFromAmount);
+  if (actualFromAmount === null || actualFromAmount !== expectedFromAmount) {
     return {
       ok: false,
-      reason: `from_amount mismatch (expected ${expectedFromAmount}, got ${actualFromAmount})`,
+      reason: `from_amount mismatch (expected ${expectedFromAmount}, got ${swapFromAmount})`,
     };
   }
 
@@ -799,11 +845,11 @@ export function validateSwapStringDetailed(
   }
 
   const expectedToAmount = toAmount;
-  const actualToAmount = parseInt(swapToAmount, 10);
-  if (actualToAmount !== expectedToAmount) {
+  const actualToAmount = parseStrictUint(swapToAmount);
+  if (actualToAmount === null || actualToAmount !== expectedToAmount) {
     return {
       ok: false,
-      reason: `to_amount mismatch (expected ${expectedToAmount}, got ${actualToAmount})`,
+      reason: `to_amount mismatch (expected ${expectedToAmount}, got ${swapToAmount})`,
     };
   }
 

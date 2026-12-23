@@ -69,6 +69,8 @@ export type DepositGenerationPlan =
         assignment?: { type: "Fungible"; value: number };
         durationSeconds: number;
         minConfirmations: number;
+        quota?: number;
+        receiveAmountPolicy?: "Whatever" | "Exact" | "AtLeast";
       };
       successDescription: string;
     };
@@ -86,6 +88,10 @@ export interface RgbInvoiceOptions {
    * Defaults to RGB_RECEIVE_MIN_CONFIRMATIONS; clamped to a positive integer.
    */
   minConfirmations?: number;
+  /** Number of transfers this invoice can receive (rgb-lib quota, default 1). */
+  quota?: number;
+  /** How received amounts are validated ('Whatever' default, 'Exact', 'AtLeast'). */
+  receiveAmountPolicy?: "Whatever" | "Exact" | "AtLeast";
 }
 
 export interface AccountReceiveAddress {
@@ -754,7 +760,16 @@ export function buildDepositGenerationPlan(args: {
   /** User overrides for the RGB invoice (expiry / min confirmations). */
   rgbOptions?: RgbInvoiceOptions;
 }): DepositGenerationPlan {
-  const { network, assetId, walletChoice, arkSubMode, amountRaw, usePrivacy, accounts } = args;
+  const {
+    network,
+    assetId,
+    walletChoice,
+    arkSubMode,
+    amountRaw,
+    usePrivacy,
+    accounts,
+    rgbOptions,
+  } = args;
   const durationSeconds = args.rgbOptions?.durationSeconds ?? RGB_INVOICE_DEFAULT_EXPIRY_SEC;
   const requestedConfirmations = args.rgbOptions?.minConfirmations ?? RGB_RECEIVE_MIN_CONFIRMATIONS;
   const minConfirmations = Number.isSafeInteger(requestedConfirmations)
@@ -821,6 +836,18 @@ export function buildDepositGenerationPlan(args: {
     };
   }
 
+  const quota =
+    rgbOptions?.quota != null && Number.isSafeInteger(rgbOptions.quota) && rgbOptions.quota > 1
+      ? usePrivacy
+        ? Math.min(5, rgbOptions.quota)
+        : rgbOptions.quota
+      : undefined;
+  const receiveAmountPolicy =
+    amountRaw > 0 &&
+    (rgbOptions?.receiveAmountPolicy === "Exact" || rgbOptions?.receiveAmountPolicy === "AtLeast")
+      ? rgbOptions.receiveAmountPolicy
+      : undefined;
+
   return {
     kind: "rgb-onchain",
     request: {
@@ -829,6 +856,8 @@ export function buildDepositGenerationPlan(args: {
       assignment: amountRaw > 0 ? { type: "Fungible", value: amountRaw } : undefined,
       durationSeconds,
       minConfirmations,
+      ...(quota ? { quota } : {}),
+      ...(receiveAmountPolicy ? { receiveAmountPolicy } : {}),
     },
     successDescription: "RGB address generated",
   };
@@ -889,12 +918,21 @@ export async function executeDepositGenerationPlan(plan: DepositGenerationPlan):
     };
   }
 
+  const hasExtraOptions = plan.request.quota != null || plan.request.receiveAmountPolicy != null;
   const response = await backgroundApi.createRgbInvoice(
     plan.request.assetId,
     plan.request.witness,
     plan.request.assignment,
     plan.request.durationSeconds,
     plan.request.minConfirmations,
+    ...(hasExtraOptions
+      ? [
+          {
+            quota: plan.request.quota,
+            receiveAmountPolicy: plan.request.receiveAmountPolicy,
+          },
+        ]
+      : []),
   );
 
   const invoice = response as { invoice?: string } | string;

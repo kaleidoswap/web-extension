@@ -79,7 +79,7 @@ export function ArkadeAccountSettings() {
     };
   }, [accounts.ARKADE.network]);
 
-  const [walletMode, setWalletMode] = useState<"static" | "hd">("static");
+  const [walletMode, setWalletMode] = useState<"static" | "hd" | null>(null);
   const [isSavingMode, setIsSavingMode] = useState(false);
 
   useEffect(() => {
@@ -178,7 +178,7 @@ export function ArkadeAccountSettings() {
           label="Rotating addresses"
           description="A new address for every payment. Turn on to recover a wallet that used them."
           checked={walletMode === "hd"}
-          disabled={isSavingMode}
+          disabled={isSavingMode || walletMode === null}
           onCheckedChange={handleToggleHd}
         />
       </section>

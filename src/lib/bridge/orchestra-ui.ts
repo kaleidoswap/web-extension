@@ -58,7 +58,10 @@ export function isValidEvmAddress(address: string): boolean {
  * `decimals` digits, and concatenates — preserves full precision for
  * 18-decimal chains.
  */
+const MAX_FIXED_DECIMALS = 30;
+
 export function toFixedDecimalUnits(amount: string, decimals: number): string {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > MAX_FIXED_DECIMALS) return "0";
   const trimmed = amount.trim();
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return "0";
   const [intPart, fracPart = ""] = trimmed.split(".");
@@ -76,7 +79,7 @@ export function toFixedDecimalUnits(amount: string, decimals: number): string {
  */
 export function fromFixedDecimalUnits(raw: string, decimals: number): string {
   const digits = (String(raw).match(/\d+/)?.[0] ?? "0").replace(/^0+(?=\d)/, "");
-  if (decimals <= 0) return digits;
+  if (!Number.isInteger(decimals) || decimals <= 0 || decimals > MAX_FIXED_DECIMALS) return digits;
   const padded = digits.padStart(decimals + 1, "0");
   const intPart = padded.slice(0, padded.length - decimals);
   const fracPart = padded.slice(padded.length - decimals).replace(/0+$/, "");

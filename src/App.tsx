@@ -1,20 +1,39 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useDeferredValue, useEffect, useState } from "react";
 import {
   ErrorBoundary,
   PageHeader,
   ScrollArea,
   SectionTitle,
+  PageShell,
   Toaster,
-  KaleidoswapMark,
 } from "kaleido-ui";
 import { Dashboard } from "@/components/Dashboard";
 import { IncomingNotifications } from "./components/shared/IncomingNotifications";
 import { LockScreen } from "@/components/LockScreen";
+import { UnlockReveal } from "@/components/shared/UnlockReveal";
 import { useUriIntent } from "@/hooks/useUriIntent";
 
 // Lazily loaded — not needed on the initial render path.
-const Deposit = lazy(() => import("@/components/Deposit").then((m) => ({ default: m.Deposit })));
-const Withdraw = lazy(() => import("@/components/Withdraw").then((m) => ({ default: m.Withdraw })));
+const loadDeposit = () => import("@/components/Deposit");
+const loadWithdraw = () => import("@/components/Withdraw");
+const loadSettings = () => import("@/components/Settings");
+const loadSwap = () => import("@/components/Swap");
+const loadAssetDetail = () => import("@/components/AssetDetail");
+const loadActivity = () => import("@/components/Activity");
+
+// The screens one tap away from the dashboard. Fetched while the popup idles,
+// so opening them never waits on a chunk.
+const PRIMARY_SCREEN_LOADERS = [
+  loadSwap,
+  loadActivity,
+  loadDeposit,
+  loadWithdraw,
+  loadAssetDetail,
+  loadSettings,
+];
+
+const Deposit = lazy(() => loadDeposit().then((m) => ({ default: m.Deposit })));
+const Withdraw = lazy(() => loadWithdraw().then((m) => ({ default: m.Withdraw })));
 const LnurlAuth = lazy(() =>
   import("@/components/LnurlAuth").then((m) => ({ default: m.LnurlAuth })),
 );
@@ -23,7 +42,7 @@ const LnurlWithdraw = lazy(() =>
 );
 const Usdb = lazy(() => import("@/components/Usdb").then((m) => ({ default: m.Usdb })));
 const Bridge = lazy(() => import("@/components/Bridge").then((m) => ({ default: m.Bridge })));
-const Settings = lazy(() => import("@/components/Settings").then((m) => ({ default: m.Settings })));
+const Settings = lazy(() => loadSettings().then((m) => ({ default: m.Settings })));
 const NodeConnection = lazy(() =>
   import("@/components/NodeConnection").then((m) => ({ default: m.NodeConnection })),
 );
@@ -31,11 +50,9 @@ const PhoneCompanion = lazy(() => import("@/components/PhoneCompanion"));
 const Onboarding = lazy(() =>
   import("@/components/Onboarding").then((m) => ({ default: m.Onboarding })),
 );
-const Swap = lazy(() => import("@/components/Swap").then((m) => ({ default: m.Swap })));
-const AssetDetail = lazy(() =>
-  import("@/components/AssetDetail").then((m) => ({ default: m.AssetDetail })),
-);
-const Activity = lazy(() => import("@/components/Activity").then((m) => ({ default: m.Activity })));
+const Swap = lazy(() => loadSwap().then((m) => ({ default: m.Swap })));
+const AssetDetail = lazy(() => loadAssetDetail().then((m) => ({ default: m.AssetDetail })));
+const Activity = lazy(() => loadActivity().then((m) => ({ default: m.Activity })));
 const Welcome = lazy(() => import("@/components/Welcome").then((m) => ({ default: m.Welcome })));
 const NostrSettings = lazy(() =>
   import("@/components/settings/NostrSettings").then((m) => ({ default: m.NostrSettings })),
@@ -143,7 +160,7 @@ import { useWalletStore } from "@/store/wallet-store";
 import { useBtcPrice } from "@/hooks/use-btc-price";
 import { useAppInitializer } from "@/hooks/use-app-initializer";
 import { useLightningAddressLink } from "@/hooks/use-lightning-address-link";
-import { Skeleton } from "@/components/shared/skeleton";
+import { LoadingState } from "@/components/shared/loading-state";
 import { useDomLocalization } from "@/i18n/dom-localizer";
 import { SUPPORTED_ACCOUNT_NETWORKS } from "@/lib/wallet/networks";
 import { NetworkPicker } from "@/components/settings/NetworkSlider";
@@ -501,29 +518,30 @@ function App() {
   // Fetch and keep BTC price up-to-date (polls every 5 min)
   useBtcPrice();
 
+  // While a screen's chunk is still loading, keep the current screen up
+  // instead of blanking the popup. Reset across a lock so an unlock never
+  // starts from the screen that was open before it.
+  const deferredView = useDeferredValue(isLocked ? null : currentView);
+  const shownView = deferredView ?? currentView;
+
+  const canPreloadScreens = !isAppLoading && !isLocked && !isFirstTime;
+  useEffect(() => {
+    if (!canPreloadScreens) return;
+    const preload = () => {
+      for (const load of PRIMARY_SCREEN_LOADERS) void load().catch(() => undefined);
+    };
+    const idle = window.requestIdleCallback(preload, { timeout: 3000 });
+    return () => window.cancelIdleCallback(idle);
+  }, [canPreloadScreens]);
+
   if (isAppLoading) {
+    // Boot usually ends within a frame or two and leads to either the lock
+    // screen or the dashboard, so the page stays plain and the loader only
+    // fades in when the wait is long enough to notice.
     return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center px-6">
-        <div className="w-full max-w-xs rounded-[28px]  bg-white/[0.04] px-6 py-7 shadow-2xl backdrop-blur-xl">
-          <div className="flex items-center gap-3">
-            <KaleidoswapMark className="size-8 drop-shadow-glow-primary-soft" />
-            <div>
-              <p className="text-sm font-semibold tracking-wide text-foreground">
-                Loading KaleidoSwap
-              </p>
-              <p className="text-xs text-white/45">Syncing account state and balances</p>
-            </div>
-          </div>
-          <div className="mt-5 space-y-3">
-            <Skeleton className="h-10 w-32 rounded-xl" tone="primary" />
-            <Skeleton className="h-20 rounded-2xl" tone="card" />
-            <div className="grid grid-cols-2 gap-3">
-              <Skeleton className="h-16 rounded-2xl" tone="secondary" />
-              <Skeleton className="h-16 rounded-2xl" tone="secondary" />
-            </div>
-          </div>
-        </div>
-      </div>
+      <PageShell>
+        <LoadingState label="Loading KaleidoSwap" />
+      </PageShell>
     );
   }
 
@@ -547,11 +565,12 @@ function App() {
 
   // All authenticated views are wrapped in ErrorBoundary so a render crash
   // shows a recoverable error screen instead of a blank popup.
-  const route = AUTHENTICATED_ROUTES[currentView] ?? AUTHENTICATED_ROUTES.dashboard;
+  const route = AUTHENTICATED_ROUTES[shownView] ?? AUTHENTICATED_ROUTES.dashboard;
   return (
     <>
       {renderRoute(route!)}
       <IncomingNotifications />
+      <UnlockReveal />
     </>
   );
 }

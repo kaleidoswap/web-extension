@@ -105,6 +105,29 @@ export const RGB_SUBMARINE_MAX_HTLC_SAT = 5_000;
 /** Same headroom the BTC routes give the maker's fees (maker-v2.ts). */
 const MAX_FEE_BPS = 500;
 const MAX_FLAT_SAT = 2_000;
+/** The highest partner fee the maker's partner program allows. */
+const MAX_PARTNER_FEE_BPS = 1_000;
+
+/**
+ * The partner's part of a pair's `fees.percentage`, in basis points, from the
+ * `fees.partnerPercentage` the maker publishes for this client's key. 0 when
+ * the pair declares none.
+ */
+export function pairPartnerFeeBps(pair: unknown): number {
+  const fees = (pair as { fees?: { partnerPercentage?: unknown } } | undefined)?.fees;
+  const percent = num(fees?.partnerPercentage);
+  return percent !== null && percent > 0 ? Math.round(percent * 100) : 0;
+}
+
+/**
+ * The most a swap may cost on its amount: the maker's own headroom plus the
+ * partner fee its pair declares, which the review shows. An undeclared fee
+ * gets no extra room.
+ */
+export function maxFeeBps(partnerFeeBps = 0): number {
+  if (!Number.isFinite(partnerFeeBps) || partnerFeeBps <= 0) return MAX_FEE_BPS;
+  return MAX_FEE_BPS + Math.min(partnerFeeBps, MAX_PARTNER_FEE_BPS);
+}
 /** The BTC routes' per-swap ceiling, in invoice sats. */
 export const MAX_ASSET_SWAP_SAT = 1_000_000;
 
@@ -117,6 +140,8 @@ export interface AssetPairTerms {
   readonly minimal: number;
   readonly maximal: number;
   readonly feePercent: number;
+  /** The partner's part of `feePercent`, in basis points. */
+  readonly partnerFeeBps?: number;
   /** Sats the maker adds for its own transactions. */
   readonly minerFeeSat: number;
   readonly assetId?: string;
@@ -161,6 +186,7 @@ function readPair(pair: unknown): AssetPairTerms | null {
     minimal,
     maximal,
     feePercent,
+    ...(pairPartnerFeeBps(p) > 0 ? { partnerFeeBps: pairPartnerFeeBps(p) } : {}),
     minerFeeSat: minerFeeSat ?? 0,
     ...(typeof assetId === "string" ? { assetId } : {}),
     ...(typeof p.feeAssetId === "string" ? { feeAssetId: p.feeAssetId } : {}),
@@ -168,6 +194,35 @@ function readPair(pair: unknown): AssetPairTerms | null {
 }
 
 type PairTable = Record<string, Record<string, unknown> | undefined> | undefined;
+
+/**
+ * The pair table without the USDT-RGB pairs that publish another contract than
+ * `contractId`: the wallet would refuse their lock after the swap is created.
+ * A maker that publishes no id keeps its pairs, and the create still checks.
+ */
+export function withoutForeignUsdtRgb(table: unknown, contractId: string): unknown {
+  if (!table || typeof table !== "object") return table;
+  return Object.fromEntries(
+    Object.entries(table).map(([from, pairs]) => [
+      from,
+      pairs && typeof pairs === "object"
+        ? Object.fromEntries(
+            Object.entries(
+              pairs as Record<string, { fromAssetId?: unknown; toAssetId?: unknown } | null>,
+            ).filter(([to, pair]) => {
+              const id =
+                from === "USDT-RGB"
+                  ? pair?.fromAssetId
+                  : to === "USDT-RGB"
+                    ? pair?.toAssetId
+                    : undefined;
+              return id === undefined || id === null || id === contractId;
+            }),
+          )
+        : pairs,
+    ]),
+  );
+}
 
 /** `submarine[from].BTC`: lock `from`, have a Lightning invoice paid. */
 export function readAssetSubmarinePair(
@@ -214,6 +269,7 @@ export function assertChainLockupAmount(args: {
   /** Claim units per sat, for the flat headroom; defaults to `unitsPerSat` on a BTC lock. */
   satToUnits?: number;
   minReceive?: number;
+  partnerFeeBps?: number;
 }): void {
   const { lockAmount, amountSats, receiveAmount, unitsPerSat, minReceive } = args;
   const to = args.to ?? "L-USDT";
@@ -232,7 +288,9 @@ export function assertChainLockupAmount(args: {
   const satToUnits =
     args.satToUnits ?? (args.from === "L-USDT" || to !== "L-USDT" ? 1 : unitsPerSat);
   const gross = amountSats * unitsPerSat;
-  const floor = Math.floor(gross * (1 - MAX_FEE_BPS / 10_000) - MAX_FLAT_SAT * satToUnits);
+  const floor = Math.floor(
+    gross * (1 - maxFeeBps(args.partnerFeeBps) / 10_000) - MAX_FLAT_SAT * satToUnits,
+  );
   const ceiling = Math.ceil(gross * 1.01);
   if (receiveAmount < floor || receiveAmount > ceiling) {
     throw new Error(
@@ -246,10 +304,15 @@ export function assertChainLockupAmount(args: {
 /**
  * The most asset units this wallet will lock to have `invoiceSat` paid, at
  * `satPerUnit`: the invoice plus the same fee headroom the BTC routes allow
- * (5% and 2,000 sat), converted at the rate the create was priced at.
+ * (5% and 2,000 sat, plus the declared partner fee), converted at the rate the create was priced at.
  */
-export function maxAssetLockupUnits(invoiceSat: number, satPerUnit: number): number {
-  const ceilingSat = Math.floor(invoiceSat * (1 + MAX_FEE_BPS / 10_000)) + MAX_FLAT_SAT;
+export function maxAssetLockupUnits(
+  invoiceSat: number,
+  satPerUnit: number,
+  partnerFeeBps = 0,
+): number {
+  const ceilingSat =
+    Math.floor(invoiceSat * (1 + maxFeeBps(partnerFeeBps) / 10_000)) + MAX_FLAT_SAT;
   return Math.ceil(ceilingSat / satPerUnit);
 }
 
@@ -268,6 +331,7 @@ export function assertAssetLockupWithinBound(args: {
   invoiceSat: number;
   satPerUnit: number;
   ticker: string;
+  partnerFeeBps?: number;
 }): void {
   const { expectedUnits, invoiceSat, satPerUnit, ticker } = args;
   if (!Number.isSafeInteger(invoiceSat) || invoiceSat <= 0) {
@@ -282,7 +346,7 @@ export function assertAssetLockupWithinBound(args: {
   if (!Number.isSafeInteger(expectedUnits) || expectedUnits <= 0) {
     throw new Error("the maker quoted no usable lockup amount");
   }
-  const ceiling = maxAssetLockupUnits(invoiceSat, satPerUnit);
+  const ceiling = maxAssetLockupUnits(invoiceSat, satPerUnit, args.partnerFeeBps);
   if (expectedUnits > ceiling) {
     throw new Error(
       `the maker asks for ${expectedUnits} ${ticker} units to settle a ${invoiceSat} sat invoice, ` +
@@ -398,6 +462,7 @@ export function assertLiquidUsdtReverseLock(args: {
   unitsPerSat: number;
   /** The least the review promised, in L-USDT units. */
   minReceive?: number;
+  partnerFeeBps?: number;
 }): void {
   const { onchainAmount, amountSats, unitsPerSat, minReceive } = args;
   if (!Number.isSafeInteger(onchainAmount) || onchainAmount <= 0) {
@@ -406,7 +471,9 @@ export function assertLiquidUsdtReverseLock(args: {
   if (!Number.isFinite(unitsPerSat) || unitsPerSat <= 0)
     throw new Error("the maker advertises no L-USDT rate");
   const gross = amountSats * unitsPerSat;
-  const floor = Math.floor(gross * (1 - MAX_FEE_BPS / 10_000) - MAX_FLAT_SAT * unitsPerSat);
+  const floor = Math.floor(
+    gross * (1 - maxFeeBps(args.partnerFeeBps) / 10_000) - MAX_FLAT_SAT * unitsPerSat,
+  );
   if (onchainAmount < floor || onchainAmount > Math.ceil(gross * 1.01)) {
     throw new Error(
       `the maker would lock ${onchainAmount} L-USDT units for ${amountSats} sat, outside the ` +

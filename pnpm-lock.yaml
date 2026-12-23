@@ -45,8 +45,8 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
       '@kaleidoswap/wallet-engine':
-        specifier: 1.0.0-beta.116
-        version: 1.0.0-beta.116(6a029d50372f4c9d872d4a3db433a50d)
+        specifier: 1.0.0-beta.118
+        version: 1.0.0-beta.118(6a029d50372f4c9d872d4a3db433a50d)
       '@kaleidoswap/wdk-wallet-liquid':
         specifier: 1.0.0-beta.13
         version: 1.0.0-beta.13(@tetherto/wdk-wallet@1.0.0-beta.19(bare-pipe@4.4.0(bare-abort-controller@1.1.2)(bare-buffer@3.7.1))(bare-tcp@2.6.1(bare-abort-controller@1.1.2)(bare-buffer@3.7.1)(bare-pipe@4.4.0(bare-abort-controller@1.1.2)(bare-buffer@3.7.1))))(lwk_wasm@0.19.0)
@@ -794,8 +794,8 @@ packages:
     resolution: {integrity: sha512-SYvQQlxa26MDGU26e2HBErC7sReg1ODCDdkYir40dCPFv/i5byNLcJkd+efIrOUGJ8M+G25yxHh/oRDqhBgsdw==}
     engines: {node: '>=18.0.0'}
 
-  '@kaleidoswap/wallet-engine@1.0.0-beta.116':
-    resolution: {integrity: sha512-W5mFgkhKGuVrO6npbdgSUsm98P01A4r+VDvpOTFPSl//j1+c4W0eQnOpxUNZ4Fx+FzzGkE9N6yberpnaEOTlPA==}
+  '@kaleidoswap/wallet-engine@1.0.0-beta.118':
+    resolution: {integrity: sha512-xBBNQFLahBB2LJg3UGy73AAtS/m3lP5kwtV2ceC2uSz+PtVrljAe/4R03lbTKlZXeeVEyLi5nBpLD/u3d4VsPg==}
     peerDependencies:
       '@arkade-os/sdk': 0.5.21
       '@buildonspark/spark-sdk': ^0.15.0
@@ -806,7 +806,7 @@ packages:
       '@tetherto/wdk-wallet-spark': ^1.0.0-beta.17
       '@utexo/rgb-lib-wasm': ^1.0.0-beta.7
       kaleido-sdk: ^0.1.23
-      kaleidoswap: ^0.18.0
+      kaleidoswap: ^0.18.0 || ^0.19.0
     peerDependenciesMeta:
       '@arkade-os/sdk':
         optional: true
@@ -4204,7 +4204,7 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@kaleidoswap/wallet-engine@1.0.0-beta.116(6a029d50372f4c9d872d4a3db433a50d)':
+  '@kaleidoswap/wallet-engine@1.0.0-beta.118(6a029d50372f4c9d872d4a3db433a50d)':
     dependencies:
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0

@@ -1,4 +1,5 @@
 import {
+  LIQUID_MAINNET_USDT_ASSET_ID,
   MAKER_LIQUID_TESTNET_USDT_ASSET_ID,
   MAKER_RGB_USDT_CONTRACT_ID,
   trustedAssetLogo,
@@ -58,16 +59,12 @@ export function makerAssetArtwork(
             : null;
       return { assetId: recordedId ?? fallback, assetNetwork };
     }
-    case "L-USDT": {
-      const assetNetwork = environment === "signet" ? "testnet" : environment;
-      return {
-        assetId:
-          recordedId ?? (assetNetwork === "testnet" ? MAKER_LIQUID_TESTNET_USDT_ASSET_ID : null),
-        assetNetwork,
-      };
-    }
-    case "L-BTC":
-      return { assetId: null };
+    // The wallet pins L-USDT itself, so the artwork never depends on a recorded id.
+    case "L-USDT":
+      return environment === "mainnet"
+        ? { assetId: LIQUID_MAINNET_USDT_ASSET_ID, assetNetwork: "mainnet" }
+        : { assetId: MAKER_LIQUID_TESTNET_USDT_ASSET_ID, assetNetwork: "testnet" };
+    // L-BTC included: bitcoin artwork, and the network badge says Liquid.
     default:
       return { assetId: "BTC" };
   }

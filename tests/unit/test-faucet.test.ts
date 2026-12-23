@@ -5,11 +5,11 @@ import { getPublicKey, verifyEvent } from "nostr-tools/pure";
 
 import {
   nip98Authorization,
+  isAlreadyFundedError,
   postTestFaucetDrip,
   TEST_FAUCET_URL,
-  TEST_FUNDS_HIDE_MS,
   testFaucetDripSent,
-  testFundsRecentlyDripped,
+  testFundsClaimed,
   testFundsTargets,
 } from "@/lib/test-faucet";
 
@@ -100,14 +100,24 @@ describe("test faucet", () => {
     ).toBe(true);
   });
 
-  it("keeps the card hidden for the faucet's daily limit after a drip", () => {
-    const now = 1_800_000_000_000;
-    expect(testFundsRecentlyDripped(undefined, now)).toBe(false);
-    expect(testFundsRecentlyDripped("1", now)).toBe(false);
-    expect(testFundsRecentlyDripped(now - 1000, now)).toBe(true);
-    expect(testFundsRecentlyDripped(now - TEST_FUNDS_HIDE_MS + 1, now)).toBe(true);
-    expect(testFundsRecentlyDripped(now - TEST_FUNDS_HIDE_MS, now)).toBe(false);
-    // A clock moved back must not hide the card for longer than a day.
-    expect(testFundsRecentlyDripped(now + 60_000, now)).toBe(false);
+  it("treats any recorded drip as claimed, however old", () => {
+    expect(testFundsClaimed(undefined)).toBe(false);
+    expect(testFundsClaimed("1")).toBe(false);
+    expect(testFundsClaimed(Number.NaN)).toBe(false);
+    expect(testFundsClaimed(1)).toBe(true);
+    expect(testFundsClaimed(Date.now())).toBe(true);
+  });
+
+  it("tells an already funded wallet from the faucet's other limits", () => {
+    expect(
+      isAlreadyFundedError(
+        new Error("this wallet was already funded in the last 24h, try again tomorrow"),
+      ),
+    ).toBe(true);
+    expect(
+      isAlreadyFundedError(
+        new Error("this network address has reached its limit of 3 fundings per 24h"),
+      ),
+    ).toBe(false);
   });
 });

@@ -330,6 +330,7 @@ export const de: TranslationSchema = {
   },
 
   common: {
+    tryAgainIn: "In {{seconds}}s erneut versuchen",
     appName: "KaleidoSwap",
     close: "Schließen",
     copy: "Kopieren",
@@ -1728,6 +1729,13 @@ export const de: TranslationSchema = {
     arriving: "Unterwegs in dein Wallet",
     limits: "Limits: {{limits}}",
     feeTerms: "Maker-Gebühr {{fee}}",
+    partnerFee: "Partnergebühr (enthalten)",
+    amountTooLow: "Betrag zu niedrig",
+    amountTooHigh: "Betrag zu hoch",
+    minimumIs: "Das Minimum für diesen Swap ist {{limit}}.",
+    maximumIs: "Das Maximum für diesen Swap ist {{limit}}.",
+    useMinimum: "Minimum nutzen",
+    useMaximum: "Maximum nutzen",
     lbtcFeeNotice:
       "Netzwerkgebühren werden in L-BTC bezahlt: Halte mindestens {{amount}} L-BTC in deinem Liquid-Konto.",
     lbtcHeld: "Du hast {{amount}}.",
@@ -1974,5 +1982,29 @@ export const de: TranslationSchema = {
     busy: "Faucet wird angefragt…",
     sent: "Unterwegs: {{assets}}. Sie erscheinen in ein paar Minuten.",
     nothingSent: "Das Faucet hat nichts gesendet.",
+  },
+  whatsNew: {
+    title: "Neuigkeiten",
+    version: "Version {{version}}",
+    gotIt: "Verstanden",
+    fullChangelog: "Vollständiges Änderungsprotokoll",
+    releases: {
+      v1_0_4: {
+        paymentTerms:
+          "Spark- und Arkade-Zahlungen stoppen, wenn Betrag oder Token von deiner Bestätigung abweichen.",
+        refunds:
+          "Swaps: Mehr feststeckende Einzahlungen lassen sich erstatten, auch USDT auf Liquid.",
+        partnerFee: "Swaps zeigen die im Preis enthaltene Partnergebühr.",
+        siteSends:
+          "Von Websites angeforderte Sendungen warten, bis eine frühere unklare Sendung geklärt ist.",
+      },
+      v1_0_3: {
+        rgbMainnet: "RGB auf Mainnet verbindet sich wieder zuverlässig.",
+        assetDetail: "Die Asset-Details zeigen, wie sich dein Guthaben auf die Netzwerke verteilt.",
+        saferSwaps:
+          "Swaps und Auszahlungen führen mehr Prüfungen durch, bevor Guthaben bewegt wird.",
+        lnd: "LND-Nodes: Zahlungen und deren Abfrage funktionieren wieder.",
+      },
+    },
   },
 };

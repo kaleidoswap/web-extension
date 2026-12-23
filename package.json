@@ -1,6 +1,6 @@
 {
   "name": "kaleidoswap-extension",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "packageManager": "pnpm@10.24.0",
   "description": "KaleidoSwap multi-network Bitcoin wallet extension",
   "license": "MIT",
@@ -99,7 +99,7 @@
     "@arkade-os/swap": "0.1.23",
     "@buildonspark/spark-sdk": "^0.15.0",
     "@getalby/lightning-tools": "^7.0.2",
-    "@kaleidoswap/wallet-engine": "1.0.0-beta.116",
+    "@kaleidoswap/wallet-engine": "1.0.0-beta.118",
     "@kaleidoswap/wdk-wallet-liquid": "1.0.0-beta.13",
     "@kaleidoswap/wdk-wallet-rln": "1.0.0-beta.6",
     "@noble/curves": "^2.4.0",

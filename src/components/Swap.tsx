@@ -7,6 +7,7 @@ import {
 } from "@/lib/swap/environments";
 import { useMakerNetworkState } from "@/hooks/use-maker-network-state";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   ASSET_CATEGORY_LABELS,
@@ -84,6 +85,7 @@ import { MakerSwapReview } from "./swap/MakerSwapReview";
 import { MakerSwapsInProgress } from "./swap/MakerSwapsInProgress";
 import {
   amountProblem,
+  type AmountLimitProblem,
   formatSats,
   parseUsdtInput,
   chainSwapAssets,
@@ -302,6 +304,9 @@ function EnvironmentSwap({
   const bitcoinUnit = useWalletStore((state) => state.bitcoinUnit);
   const setBitcoinUnit = useWalletStore((state) => state.setBitcoinUnit);
   const allAssetInventory = useWalletStore((state) => state.assetInventory);
+  const assetInventoryLoadedProtocols = useWalletStore(
+    (state) => state.assetInventoryLoadedProtocols,
+  );
   const assetInventory = useMemo(
     () =>
       allAssetInventory.filter(
@@ -343,6 +348,7 @@ function EnvironmentSwap({
     enabled: rlnConnected,
     refreshInterval: 30_000,
   });
+  const { t } = useTranslation();
   const { toast } = useToast();
 
   const [step, setStep] = useState<SwapStep>(() => (makerSwapId ? "processing" : "input"));
@@ -737,6 +743,13 @@ function EnvironmentSwap({
   const maxSpendableApiAmount = balanceGateApplies
     ? availableFromRawAmount
     : Number.POSITIVE_INFINITY;
+  // No inventory row means zero only once that account's inventory has loaded.
+  // Before that the balance is unknown, and an unknown balance must not read
+  // as "0" or reject the amount as insufficient.
+  const isFromBalanceKnown =
+    !balanceGateApplies ||
+    fromStoreAsset !== null ||
+    assetInventoryLoadedProtocols.includes(flashnetSelectedPair ? "SPARK" : "RGB_LN");
 
   // A maker route is priced from the maker's published terms, not by RFQ.
   const quotePairs = useMemo(
@@ -872,7 +885,8 @@ function EnvironmentSwap({
 
   // Insufficient-balance flag for the input step: the amount entered exceeds
   // what the wallet can actually spend for this pair (see `maxSpendableApiAmount`).
-  const isAmountAboveBalance = fromAmountApi > 0 && fromAmountApi > maxSpendableApiAmount;
+  const isAmountAboveBalance =
+    isFromBalanceKnown && fromAmountApi > 0 && fromAmountApi > maxSpendableApiAmount;
 
   const maxHtlcWarning = useMemo(
     () =>
@@ -924,7 +938,7 @@ function EnvironmentSwap({
     makerRoute !== undefined &&
     usesLiquidFees(makerRoute) &&
     !walletPaysLiquidFees(makerRoute, maker.assetRoutes);
-  const makerProblem = useMemo(() => {
+  const makerProblem = useMemo((): string | AmountLimitProblem | null => {
     if (!makerRoute) return null;
     if (makerAssetRoute) {
       // An asset route the wallet engine cannot run is blocked before any amount.
@@ -955,13 +969,13 @@ function EnvironmentSwap({
     const limits = makerLimits(makerTerms);
     if (makerRoute.kind === "submarine" && makerTerms.btc && limits) {
       // The limits bound the invoice; say them as what leaves the account.
-      if (makerEstimate.invoiceSat < limits.minSat) {
-        return `Minimum ${formatSats(submarineLockupFor(limits.minSat, makerTerms.btc))}`;
-      }
-      if (makerEstimate.invoiceSat > limits.maxSat) {
-        return `Maximum ${formatSats(submarineLockupFor(limits.maxSat, makerTerms.btc))}`;
-      }
-      return null;
+      const problem = amountProblem(makerEstimate.invoiceSat, limits);
+      return (
+        problem && {
+          ...problem,
+          limitSat: submarineLockupFor(problem.limitSat, makerTerms.btc),
+        }
+      );
     }
     return amountProblem(makerEstimate.limitedSat, limits);
   }, [
@@ -1021,12 +1035,14 @@ function EnvironmentSwap({
     ],
   );
 
-  const availableFromText = `${formatAmountForWarning(
-    availableFromRawAmount,
-    selectedFromAsset,
-    bitcoinUnit,
-    flashnetSelectedPair ? "sat" : "msat",
-  )} ${fromUnitLabel}`;
+  const availableFromText = isFromBalanceKnown
+    ? `${formatAmountForWarning(
+        availableFromRawAmount,
+        selectedFromAsset,
+        bitcoinUnit,
+        flashnetSelectedPair ? "sat" : "msat",
+      )} ${fromUnitLabel}`
+    : "…";
 
   const swappableFromText = `${formatAmountForWarning(
     maxFromRawAmount,
@@ -1044,7 +1060,15 @@ function EnvironmentSwap({
         return;
       }
       if (makerProblem) {
-        toast({ title: makerProblem, variant: "destructive" });
+        toast({
+          title:
+            typeof makerProblem === "string"
+              ? makerProblem
+              : t(makerProblem.kind === "min" ? "makerSwap.minimumIs" : "makerSwap.maximumIs", {
+                  limit: formatSats(makerProblem.limitSat),
+                }),
+          variant: "destructive",
+        });
         return;
       }
       if (makerActionPending.current) return;
@@ -1078,6 +1102,10 @@ function EnvironmentSwap({
     }
     if (!toTicker) {
       toast({ title: "Select destination asset", variant: "destructive" });
+      return;
+    }
+    if (!isFromBalanceKnown) {
+      toast({ title: "Syncing account state and balances" });
       return;
     }
     if (isAmountAboveBalance) {
@@ -1171,7 +1199,16 @@ function EnvironmentSwap({
         // The receive watcher is armed by quote creation. Show its persisted
         // record while the hold-invoice payment waits for the automatic claim.
         setIntentsSwapId(intentsQuote.id);
-        await executeArkadeMakerQuote(intentsQuote);
+        try {
+          await executeArkadeMakerQuote(intentsQuote);
+        } catch (intentsErr) {
+          // A send that fails after dispatch may still have broadcast a lockup;
+          // move to the swap view instead of leaving Confirm armed to re-quote.
+          if (intentsQuote.route.from.account === "ARKADE") {
+            setStep("processing");
+          }
+          throw intentsErr;
+        }
         setMakerRefreshKey((key) => key + 1);
         return;
       }

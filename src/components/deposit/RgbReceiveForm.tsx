@@ -20,6 +20,13 @@ import { USDT_MAINNET_CAP, type UsdtMainnetCap } from "@/lib/wallet/rgb-mainnet"
  * that's the part users get wrong, so it's spelled out per mode.
  */
 function ReceiveModeSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const rows: ReadonlyArray<[string, string, string]> = [
+    ["Privacy", "High (blinded UTXO)", "Standard (address)"],
+    ["Your cost", "1 slot (~1,350 sats)", "0 sats (sender pays)"],
+    ["Amount", "Any or fixed", "Any or fixed"],
+    ["Reuse", "Up to 5× per UTXO", "Unlimited"],
+    ["Best for", "Everyday private receives", "First receive with 0 BTC"],
+  ];
   return (
     <BottomSheet
       open={open}
@@ -27,41 +34,23 @@ function ReceiveModeSheet({ open, onClose }: { open: boolean; onClose: () => voi
       title="Blinded vs witness"
       testId="rgb-receive-mode-sheet"
     >
-      <p className="px-1 text-xxs leading-snug text-white/55">
-        An RGB asset always rides on a Bitcoin output. The two modes differ in who supplies that
-        output — which changes what you need ready, and what the sender has to send.
-      </p>
-
-      <div className="space-y-2 rounded-xl bg-white/5 p-3">
-        <p className="text-xs font-bold text-primary">Blinded — private</p>
-        <ul className="space-y-1 text-xxs leading-snug text-white/60">
-          <li>• The asset lands on a UTXO you already own, so you have to allocate one.</li>
-          <li>
-            • You need at least one spare colorable UTXO — create them from this screen when you
-            have none.
-          </li>
-          <li>• The sender only sees a blinded reference, never which output is yours.</li>
-          <li>• The sender pays just the network fee for their own transaction.</li>
-        </ul>
+      <div className="overflow-hidden rounded-xl border border-white/10 text-xs">
+        <div className="grid grid-cols-[76px_1fr_1fr] bg-white/[0.06] font-bold">
+          <div className="p-2 text-white/45" />
+          <div className="p-2 text-center text-primary">Blinded</div>
+          <div className="p-2 text-center text-white">Witness</div>
+        </div>
+        {rows.map(([label, blinded, witness]) => (
+          <div
+            key={label}
+            className="grid grid-cols-[76px_1fr_1fr] items-center border-t border-white/[0.06]"
+          >
+            <div className="p-2 text-xxs font-semibold text-white/55">{label}</div>
+            <div className="p-2 text-center text-xxs text-white/85">{blinded}</div>
+            <div className="p-2 text-center text-xxs text-white/85">{witness}</div>
+          </div>
+        ))}
       </div>
-
-      <div className="space-y-2 rounded-xl bg-white/5 p-3">
-        <p className="text-xs font-bold text-white">Witness — simpler</p>
-        <ul className="space-y-1 text-xxs leading-snug text-white/60">
-          <li>• The sender creates the receiving output for you, so you need nothing prepared.</li>
-          <li>
-            • The sender has to send a small amount of Bitcoin along with the asset to fund that
-            output.
-          </li>
-          <li>• The sender sees the exact output the asset lands on — less private for you.</li>
-          <li>• Best when you have no colorable UTXOs yet.</li>
-        </ul>
-      </div>
-
-      <p className="px-1 text-xxs leading-snug text-white/40">
-        Not sure? Use witness for your first receive, then blinded once the wallet holds spare
-        UTXOs.
-      </p>
     </BottomSheet>
   );
 }
@@ -114,13 +103,15 @@ function ReceiveModeSelector({
                 ? "Confirming"
                 : blindedNeedsBtc
                   ? "Needs bitcoin"
-                  : "More privacy",
+                  : colorableUtxoCount && colorableUtxoCount > 0
+                    ? `${colorableUtxoCount} ${colorableUtxoCount === 1 ? "slot" : "slots"} ready`
+                    : "More privacy",
               icon: "shield" as const,
             },
             {
               key: false,
               label: t("rgbUx.witnessMode"),
-              caption: "No preparation",
+              caption: "0 sats · instant",
               icon: "bolt" as const,
             },
           ].map((mode) => (
@@ -391,6 +382,14 @@ export interface RgbReceiveFormProps {
   /** Confirmations required before settlement; defaults to 3, minimum 1. */
   minConfirmations: number;
   onMinConfirmationsChange: (value: number) => void;
+  /** Number of transfers this invoice can receive (rgb-lib quota, default 1). */
+  quota?: number;
+  onQuotaChange?: (value: number) => void;
+  /** How received amounts are validated ('Whatever' default, 'Exact', 'AtLeast'). */
+  amountPolicy?: "Whatever" | "Exact" | "AtLeast";
+  onAmountPolicyChange?: (value: "Whatever" | "Exact" | "AtLeast") => void;
+  /** True for non-fungible UDA collectibles (hides multi-use quota). */
+  isCollectible?: boolean;
   /** True ⇒ blinded receive; false ⇒ witness receive. */
   usePrivacy: boolean;
   setUsePrivacy: (value: boolean) => void;
@@ -441,6 +440,11 @@ export function RgbReceiveForm({
   onExpiryChange,
   minConfirmations,
   onMinConfirmationsChange,
+  quota = 1,
+  onQuotaChange,
+  amountPolicy = "Whatever",
+  onAmountPolicyChange,
+  isCollectible = false,
   usePrivacy,
   setUsePrivacy,
   colorableUtxoCount,
@@ -488,7 +492,9 @@ export function RgbReceiveForm({
     !capReached &&
     Number.isFinite(requestedAmount) &&
     requestedAmount > amountCap.remaining;
-  const blocked = hasAsset && (!usePrivacy || fixedAmount) && !amountValid;
+  const blindedMaxQuota = 5;
+  const quotaOverBlindedLimit = usePrivacy && quota > blindedMaxQuota;
+  const blocked = (hasAsset && fixedAmount && !amountValid) || quotaOverBlindedLimit;
 
   return (
     <div className="space-y-4">
@@ -561,8 +567,8 @@ export function RgbReceiveForm({
         </p>
       )}
 
-      {/* Blinded invoices can leave the amount to the sender; witness ones can't. */}
-      {hasAsset && usePrivacy && (
+      {/* Both blinded and witness RGB invoices support Any or Fixed amounts. */}
+      {hasAsset && (
         <div
           role="radiogroup"
           aria-label="Invoice amount"
@@ -596,12 +602,9 @@ export function RgbReceiveForm({
           ))}
         </div>
       )}
-      {hasAsset && usePrivacy && !fixedAmount && (
-        <p className="px-1 text-xs text-white/60">The sender chooses how much to send.</p>
-      )}
 
       {/* An amount means nothing without an asset to count it in. */}
-      {hasAsset && (!usePrivacy || fixedAmount) && (
+      {hasAsset && fixedAmount && (
         <ReceiveAmountChoice
           key={assetId}
           amount={amount}
@@ -670,6 +673,54 @@ export function RgbReceiveForm({
 
       {advancedOpen && (
         <div className="space-y-3" data-testid="rgb-receive-advanced">
+          {!isCollectible && onQuotaChange && (
+            <div className="space-y-1.5" data-testid="rgb-receive-quota">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-white/80">Number of uses</span>
+                <span className="text-xxs text-white/45">
+                  {usePrivacy ? `Max ${blindedMaxQuota} (blinded)` : "Unlimited (witness)"}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[1, 3, 5, 10].map((q) => {
+                  const overLimit = usePrivacy && q > blindedMaxQuota;
+                  const active = quota === q;
+                  return (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={overLimit}
+                      data-testid={`rgb-receive-quota-${q}`}
+                      onClick={() => onQuotaChange(q)}
+                      className={cn(
+                        "rounded-xl border py-1.5 text-xs font-bold transition-colors",
+                        active
+                          ? "border-primary/60 bg-primary/15 text-primary"
+                          : "border-white/10 bg-white/[0.04] text-white/75 hover:bg-white/[0.08]",
+                        overLimit && "cursor-not-allowed opacity-35",
+                      )}
+                    >
+                      {q}×
+                    </button>
+                  );
+                })}
+              </div>
+              {quotaOverBlindedLimit ? (
+                <p role="alert" className="text-xxs text-danger">
+                  Blinded invoices support at most {blindedMaxQuota} uses per UTXO. Reduce to{" "}
+                  {blindedMaxQuota} or switch to witness.
+                </p>
+              ) : (
+                usePrivacy &&
+                quota > 1 && (
+                  <p className="text-xxs text-warning">
+                    A reusable blinded invoice keeps its UTXO reserved until expiry.
+                  </p>
+                )
+              )}
+            </div>
+          )}
+
           <RgbExpiryField expirySeconds={expirySeconds} onExpiryChange={onExpiryChange} />
 
           <Field label="Minimum confirmations">
@@ -690,6 +741,35 @@ export function RgbReceiveForm({
               className={RGB_INPUT_CLASS}
             />
           </Field>
+
+          {onAmountPolicyChange && hasAsset && fixedAmount && (
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-white/80">Amount policy</span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    ["Whatever", "Flexible"],
+                    ["Exact", "Exact"],
+                    ["AtLeast", "At least"],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => onAmountPolicyChange(val)}
+                    className={cn(
+                      "rounded-xl border py-1.5 text-xs font-bold transition-colors",
+                      amountPolicy === val
+                        ? "border-primary/60 bg-primary/15 text-primary"
+                        : "border-white/10 bg-white/[0.04] text-white/75",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

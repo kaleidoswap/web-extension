@@ -81,27 +81,36 @@ export function assessRgbPsbtInputs(
   return { kind: "ok", owned };
 }
 
-function signatureCount(tx: Transaction, i: number): number {
+function optHex(bytes: Uint8Array | undefined): string {
+  return bytes ? bytesToHex(bytes) : "";
+}
+
+function signatureFingerprint(tx: Transaction, i: number): string {
   const input = tx.getInput(i);
-  return (
-    (input.partialSig?.length ?? 0) +
-    (input.tapKeySig ? 1 : 0) +
-    (input.tapScriptSig?.length ?? 0) +
-    (input.finalScriptWitness?.length ? 1 : 0) +
-    (input.finalScriptSig?.length ? 1 : 0)
+  const partial = (input.partialSig ?? [])
+    .map(([pk, sig]) => `${optHex(pk)}:${optHex(sig)}`)
+    .sort()
+    .join(",");
+  const tapScript = (input.tapScriptSig ?? [])
+    .map(([{ pubKey, leafHash }, sig]) => `${optHex(pubKey)}:${optHex(leafHash)}:${optHex(sig)}`)
+    .sort()
+    .join(",");
+  const witness = (input.finalScriptWitness ?? []).map(optHex).join(",");
+  return [partial, optHex(input.tapKeySig), tapScript, witness, optHex(input.finalScriptSig)].join(
+    "|",
   );
 }
 
-/** Inputs that gained a signature between `before` and `after`. */
+/** Inputs whose signature set changed between `before` and `after`. */
 export function newlySignedInputs(beforeBase64: string, afterBase64: string): number[] {
   const before = parse(beforeBase64);
   const after = parse(afterBase64);
-  if (before.inputsLength !== after.inputsLength) {
+  if (before.inputsLength !== after.inputsLength || before.id !== after.id) {
     throw new Error("Signed PSBT does not match the request");
   }
   const signed: number[] = [];
   for (let i = 0; i < after.inputsLength; i++) {
-    if (signatureCount(after, i) > signatureCount(before, i)) signed.push(i);
+    if (signatureFingerprint(after, i) !== signatureFingerprint(before, i)) signed.push(i);
   }
   return signed;
 }

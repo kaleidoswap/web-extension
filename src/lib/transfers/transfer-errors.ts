@@ -99,7 +99,12 @@ const PRE_BROADCAST: ReadonlyArray<{
     category: "insufficient-assignments",
   },
   {
-    hints: ["Insufficient funds", "InsufficientBitcoinAmount", "Output below the dust limit"],
+    hints: [
+      "Insufficient funds",
+      "Insufficient bitcoin funds",
+      "InsufficientBitcoinAmount",
+      "Output below the dust limit",
+    ],
     category: "insufficient-balance",
   },
   {

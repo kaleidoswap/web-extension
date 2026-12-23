@@ -58,7 +58,10 @@ const englishT: ActivityTranslate = (key, options) =>
 
 function isUnpaidOrUnfundedSwap(swap: ArkadeIntentsSwapView): boolean {
   // Never-funded quotes moved no money, so they are not activity history.
-  if (swap.phase === "cancelled" || swap.phase === "prepared") return true;
+  // Keep `prepared` sends where funding was actually attempted so a lost
+  // notification or throw-after-broadcast remains visible to the user.
+  if (swap.phase === "cancelled") return true;
+  if (swap.phase === "prepared" && !swap.fundingAttempted) return true;
   if (swap.direction === "receive") {
     // On a receive, `funded` only means the hold-invoice watcher is armed;
     // the payer has not paid until managerState is "claimable" or "claimed"

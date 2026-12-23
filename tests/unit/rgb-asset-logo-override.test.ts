@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { makerAssetArtwork, swapAssetLogo } from "@/components/swap/swap-asset-logo";
 import {
   RGB_GENERIC_LOGO,
   rgbAssetLogoOverride,
   trustedAssetLogo,
   USDT_RGB_CONTRACT_IDS,
 } from "@/lib/assets/known-assets";
+import { liquidPolicyAssetId } from "@/lib/wallet/liquid-assets";
 
 describe("RGB brand icons", () => {
   it("keeps the USDT icon for a recognized USDT contract on its own network", () => {
@@ -48,6 +50,27 @@ describe("RGB brand icons", () => {
       vi.resetModules();
     }
   });
+});
+
+it("shows L-BTC as bitcoin on every Liquid network", () => {
+  for (const network of ["mainnet", "testnet", "regtest"]) {
+    expect(trustedAssetLogo("LIQUID", network, liquidPolicyAssetId(network))).toBe(
+      "/icons/crypto/btc.png",
+    );
+  }
+  const artwork = makerAssetArtwork("L-BTC", "signet");
+  expect(swapAssetLogo("BTC", "Liquid", artwork.assetNetwork, artwork.assetId)).toBe(
+    "/icons/crypto/btc.png",
+  );
+});
+
+it("shows L-USDT as USDT in swaps on every environment", () => {
+  for (const environment of ["mainnet", "signet", "mutinynet", undefined]) {
+    const artwork = makerAssetArtwork("L-USDT", environment, "retired-asset-id");
+    expect(swapAssetLogo("USDT", "Liquid", artwork.assetNetwork, artwork.assetId)).toBe(
+      "/icons/crypto/usdt.png",
+    );
+  }
 });
 
 it("uses bundled network artwork until the token identity is registered", () => {

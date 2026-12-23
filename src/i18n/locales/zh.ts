@@ -319,6 +319,7 @@ export const zh: TranslationSchema = {
   },
 
   common: {
+    tryAgainIn: "请在 {{seconds}} 秒后重试",
     appName: "KaleidoSwap",
     close: "关闭",
     copy: "复制",
@@ -1624,6 +1625,13 @@ export const zh: TranslationSchema = {
     arriving: "正在转入你的钱包",
     limits: "限额：{{limits}}",
     feeTerms: "做市商费用 {{fee}}",
+    partnerFee: "合作伙伴费用（已包含）",
+    amountTooLow: "金额过低",
+    amountTooHigh: "金额过高",
+    minimumIs: "此兑换的最低金额为 {{limit}}。",
+    maximumIs: "此兑换的最高金额为 {{limit}}。",
+    useMinimum: "使用最低金额",
+    useMaximum: "使用最高金额",
     lbtcFeeNotice: "网络费用以 L-BTC 支付：请在 Liquid 账户中保留至少 {{amount}} 的 L-BTC。",
     lbtcHeld: "你持有 {{amount}}。",
     engineMissingRgb: "此钱包暂时无法在兑换中锁定 RGB 上的 USDT。RGB 引擎支持后请更新扩展。",
@@ -1849,5 +1857,25 @@ export const zh: TranslationSchema = {
     busy: "正在请求水龙头…",
     sent: "正在发送：{{assets}}。几分钟后会显示。",
     nothingSent: "水龙头没有发送任何内容。",
+  },
+  whatsNew: {
+    title: "新功能",
+    version: "版本 {{version}}",
+    gotIt: "知道了",
+    fullChangelog: "完整更新日志",
+    releases: {
+      v1_0_4: {
+        paymentTerms: "如果金额或代币与您确认的不一致，Spark 和 Arkade 付款会停止。",
+        refunds: "兑换：更多卡住的存款可以退款，包括 Liquid 上的 USDT。",
+        partnerFee: "兑换会显示价格中包含的合作方费用。",
+        siteSends: "网站请求的转账会等到之前结果不明的转账得到确认后再进行。",
+      },
+      v1_0_3: {
+        rgbMainnet: "主网 RGB 恢复稳定连接。",
+        assetDetail: "资产详情会显示余额在各网络间的分布。",
+        saferSwaps: "兑换和提现在转移资金前会进行更多检查。",
+        lnd: "LND 节点：付款和付款查询恢复正常。",
+      },
+    },
   },
 };

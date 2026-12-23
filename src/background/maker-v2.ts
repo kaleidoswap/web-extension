@@ -29,6 +29,8 @@ import {
   assertLiquidUsdtReverseLock,
   assertChainLockupAmount,
   expectedAssetLockupUnits,
+  maxFeeBps,
+  pairPartnerFeeBps,
   isAssetSubmarineFrom,
   L_USDT_ASSETS,
   lbtcAssetIdFor,
@@ -40,6 +42,7 @@ import {
   readLiquidUsdtReversePair,
   RGB_SUBMARINE_MAX_HTLC_SAT,
   rgbSubmarineLockFromCreate,
+  withoutForeignUsdtRgb,
   type AssetPairTerms,
   type AssetSubmarineFrom,
 } from "./maker-v2-assets";
@@ -287,8 +290,8 @@ export async function listMakerV2Pairs(mnemonic: string | null): Promise<{
   ]);
   // Limits and fees cross the wasm boundary as bigint.
   return {
-    submarine: toMessageSafe(submarine),
-    reverse: toMessageSafe(reverse),
+    submarine: withoutForeignUsdtRgb(toMessageSafe(submarine), MAKER_RGB_USDT_CONTRACT_ID),
+    reverse: withoutForeignUsdtRgb(toMessageSafe(reverse), MAKER_RGB_USDT_CONTRACT_ID),
     chain: toMessageSafe(chain),
   };
 }
@@ -683,18 +686,20 @@ export interface MakerV2SwapRecord {
   /** Asset routes only: the pair rate the create was checked at (sat per unit
    * on a submarine, units per sat on a reverse), for the re-check before funding. */
   readonly assetRate?: number;
+  /** Submarines only: the partner fee the pair declared at create, for the same re-check. */
+  readonly partnerFeeBps?: number;
   /** Liquid asset routes only: the asset the fees are charged in (L-BTC). */
   readonly feeAssetId?: string;
   /** Reverse asset routes only: the least the review promised, in payout units.
    * Re-checked against `expectedAmount` before the invoice is paid. */
   readonly approvedMinReceive?: number;
   /**
-   * Asset submarines only: this wallet's own Esplora shows the lockup output
+   * Submarines only: this wallet's own Esplora shows the lockup output
    * spent by a confirmed transaction that is not this wallet's refund. Until
    * then a maker status of `transaction.claimed` is not "done".
    */
   lockupClaimedAt?: number;
-  /** Asset submarines only: the maker said settled but the chain showed the
+  /** Submarines only: the maker said settled but the chain showed the
    * lockup still unspent on the last check, so the timeout refund stays open. */
   lockupUnspentSeenAt?: number;
   /** USDT-RGB submarine only: the RGB-L1 wallet's record of the refund spend. */
@@ -974,10 +979,9 @@ export function isChainClaimDead(record: MakerV2SwapRecord): boolean {
 }
 
 /**
- * A funded chain swap whose Bitcoin lockup waits for the user to confirm its
- * refund: the claim is dead ({@link isChainClaimDead}), no refund is out, and
- * the lockup was not found taken. Bitcoin lockups only; an L-USDT lockup keeps
- * the asset refund path.
+ * A funded chain swap whose own lockup, on-chain BTC or L-USDT, waits for the
+ * user to confirm its refund: the claim is dead ({@link isChainClaimDead}), no
+ * refund is out, and the lockup was not found taken.
  *
  * Reads only fields every chain record has had since chain swaps shipped
  * (`kind`, `pairId`, `fundedTxid`/`fundingStartedAt`, `status`,
@@ -985,7 +989,8 @@ export function isChainClaimDead(record: MakerV2SwapRecord): boolean {
  * records persisted by earlier builds qualify unchanged.
  */
 export function isChainRefundAwaitingUser(record: MakerV2SwapRecord): boolean {
-  if (!isChain(record) || record.pairId.split("/")[0] !== "BTC") return false;
+  if (!isChain(record)) return false;
+  if (record.pairId.split("/")[0] !== "BTC" && !isChainAssetLock(record)) return false;
   if (!record.fundedTxid && !record.fundingStartedAt) return false;
   if (record.refundTxid || record.refundConfirmedAt || record.ownLockupSpender) return false;
   return isChainClaimDead(record);
@@ -1101,19 +1106,35 @@ export function isReverseActive(record: MakerV2SwapRecord): boolean {
 /**
  * Funded and not finished: pending refunds stay watched until confirmation.
  *
- * An asset submarine (USDT-RGB or L-USDT locked) is not finished on the
- * maker's word: `transaction.claimed` only ends it once this wallet's own
- * Esplora shows the lockup spent ({@link MakerV2SwapRecord.lockupClaimedAt}).
- * The BTC routes keep their existing rule.
+ * `transaction.claimed` is the maker's word: it only ends a swap this wallet
+ * could refund ({@link settlesOnChain}) once this wallet's own Esplora shows
+ * the lockup spent ({@link MakerV2SwapRecord.lockupClaimedAt}).
  */
 export function isSubmarineActive(record: MakerV2SwapRecord): boolean {
   if (isReverse(record) || isChain(record)) return false;
   if (!record.fundedTxid && !record.fundingStartedAt) return false;
   if (record.refundConfirmedAt) return false;
   if (record.refundTxid) return true;
-  if (isAssetSubmarine(record) && record.lockupClaimedAt) return false;
+  if (record.lockupClaimedAt) return false;
   const settled = Boolean(record.status && SUBMARINE_SETTLED_STATUSES.has(record.status));
-  return !settled || (isAssetSubmarine(record) && Boolean(record.fundedTxid));
+  if (!settled) return true;
+  return (
+    Boolean(record.fundedTxid) &&
+    (isAssetSubmarine(record) ||
+      (record.status === "transaction.claimed" && settlesOnChain(record)))
+  );
+}
+
+/**
+ * A submarine whose end is read from the chain, not from the maker: any asset
+ * lockup, and an L-BTC or BTC lockup whose timeout refund this wallet can build.
+ */
+export function settlesOnChain(record: MakerV2SwapRecord): boolean {
+  if (isReverse(record) || isChain(record)) return false;
+  return (
+    isAssetSubmarine(record) ||
+    (isSelfRefundableLockup(record) && submarineTimeoutHeight(record) !== undefined)
+  );
 }
 
 /** A submarine that locked USDT on RGB or L-USDT rather than sats. */
@@ -1189,13 +1210,13 @@ export function claimsFromFeeOutput(
 }
 
 /**
- * The maker reports the asset submarine settled, but on the last check the
+ * The maker reports the submarine settled, but on the last check the
  * chain still showed the lockup unspent: past the timeout that is a refund,
  * whatever the maker says.
  */
-function assetSettledButUnspent(record: MakerV2SwapRecord): boolean {
+function settledButUnspent(record: MakerV2SwapRecord): boolean {
   return (
-    isAssetSubmarine(record) &&
+    settlesOnChain(record) &&
     !record.lockupClaimedAt &&
     Boolean(record.lockupUnspentSeenAt) &&
     record.status === "transaction.claimed"
@@ -1276,7 +1297,7 @@ function isSubmarineTimedOut(record: MakerV2SwapRecord, tip?: MakerV2ChainTip | 
   if (isChain(record) && record.claimTxid) return false;
   if (!isSelfRefundableLockup(record) && !isAssetLockup(record)) return false;
   const timeout = submarineTimeoutHeight(record);
-  if (assetSettledButUnspent(record)) {
+  if (settledButUnspent(record)) {
     return timeout !== undefined && typeof tip.height === "number" && tip.height >= timeout;
   }
   return canRefundOnTimeout(record.status, timeout, tip.height, unpaidLiveStatuses(record));
@@ -1308,9 +1329,9 @@ export function isSubmarineRefundable(
  * the invoice is correct — a few hundred bps of service fee plus a network
  * fee measured in hundreds of sats. What is not correct is unbounded
  * headroom: the create response is the maker's word, and this is the only
- * party that holds the invoice and can contradict it.
+ * party that holds the invoice and can contradict it. The percentage part is
+ * {@link maxFeeBps}, which adds only a partner fee the pair declares.
  */
-const MAX_LOCKUP_FEE_BPS = 500;
 const MAX_LOCKUP_FLAT_SAT = 2_000;
 
 /**
@@ -1324,9 +1345,9 @@ const MAX_LOCKUP_FLAT_SAT = 2_000;
 const MAX_LOCKUP_SAT = 1_000_000;
 
 /** The most a lockup may be for an invoice of `invoiceAmount` sats. */
-export function maxLockupFor(invoiceAmount: number): number {
+export function maxLockupFor(invoiceAmount: number, partnerFeeBps = 0): number {
   return Math.min(
-    Math.floor(invoiceAmount * (1 + MAX_LOCKUP_FEE_BPS / 10_000)) + MAX_LOCKUP_FLAT_SAT,
+    Math.floor(invoiceAmount * (1 + maxFeeBps(partnerFeeBps) / 10_000)) + MAX_LOCKUP_FLAT_SAT,
     MAX_LOCKUP_SAT,
   );
 }
@@ -1338,14 +1359,18 @@ export function maxLockupFor(invoiceAmount: number): number {
  * persisted, and again immediately before the send, because a record outlives
  * the popup session that made it and the amount is read back from storage.
  */
-export function assertLockupWithinBound(expectedAmount: number, invoiceAmount: number): void {
+export function assertLockupWithinBound(
+  expectedAmount: number,
+  invoiceAmount: number,
+  partnerFeeBps = 0,
+): void {
   if (!Number.isSafeInteger(invoiceAmount) || invoiceAmount <= 0) {
     throw new Error("this invoice carries no amount, so the lockup cannot be bounded");
   }
   if (!Number.isSafeInteger(expectedAmount) || expectedAmount <= 0) {
     throw new Error("the maker quoted no usable lockup amount");
   }
-  const ceiling = maxLockupFor(invoiceAmount);
+  const ceiling = maxLockupFor(invoiceAmount, partnerFeeBps);
   if (expectedAmount > ceiling) {
     throw new Error(
       `the maker asks for ${expectedAmount} sat to settle a ${invoiceAmount} sat invoice, ` +
@@ -2167,6 +2192,9 @@ export async function createMakerV2SubmarineSwap(
   // index is spent: the pair hash goes back on create, so the maker refuses
   // if its rate card moved between this read and the create.
   const assetPair = asset ? await assetSubmarinePair(active, asset) : null;
+  const partnerFeeBps = assetPair
+    ? (assetPair.partnerFeeBps ?? 0)
+    : await declaredPartnerFeeBps(() => active.submarinePairs(), request.from, request.to);
   const rgbContract = asset === "USDT-RGB" ? USDT_RGB_CONTRACTS[network] : undefined;
   if (asset === "USDT-RGB" && !rgbContract) {
     throw new Error(`USDT-RGB → Lightning is not offered on ${network} yet`);
@@ -2224,6 +2252,7 @@ export async function createMakerV2SubmarineSwap(
       invoiceSat: invoiceAmount,
       satPerUnit: assetPair.rate,
       ticker: request.from,
+      partnerFeeBps,
     });
     if (asset === "USDT-RGB") {
       const lock = rgbSubmarineLockFromCreate({
@@ -2246,7 +2275,7 @@ export async function createMakerV2SubmarineSwap(
           : MAKER_PAIR_IDS.liquidUsdtToLightning),
     };
   } else {
-    assertLockupWithinBound(expectedAmount, invoiceAmount);
+    assertLockupWithinBound(expectedAmount, invoiceAmount, partnerFeeBps);
   }
 
   const record: MakerV2SwapRecord = {
@@ -2259,6 +2288,7 @@ export async function createMakerV2SubmarineSwap(
     invoiceAmount,
     assetId: typeof created.assetId === "string" ? created.assetId : undefined,
     ...assetFields,
+    ...(partnerFeeBps > 0 ? { partnerFeeBps } : {}),
     swapAuth: typeof created.swapAuth === "string" ? created.swapAuth : undefined,
     refundKeyIndex: index,
     network,
@@ -2324,7 +2354,7 @@ export function rgbLockFromCreate(args: {
   created: Record<string, unknown>;
   contractId: string;
   amountSats: number;
-  pair: { rate: number; percentageFee: number; lockupFee: number };
+  pair: { rate: number; percentageFee: number; lockupFee: number; partnerFeeBps?: number };
 }): MakerV2RgbLock {
   const { created, contractId, amountSats, pair } = args;
   const rgb = created.rgb as Record<string, unknown> | undefined;
@@ -2356,8 +2386,10 @@ export function rgbLockFromCreate(args: {
   }
   if (!Number.isFinite(pair.rate) || pair.rate <= 0)
     throw new Error("the maker advertises no USDT rate");
+  if (!Number.isFinite(pair.lockupFee) || pair.lockupFee < 0)
+    throw new Error("the maker advertises an invalid RGB lockup fee");
   const gross = amountSats * pair.rate;
-  const floor = Math.floor(gross * (1 - MAX_LOCKUP_FEE_BPS / 10_000)) - Math.max(0, pair.lockupFee);
+  const floor = Math.floor(gross * (1 - maxFeeBps(pair.partnerFeeBps) / 10_000)) - pair.lockupFee;
   if (lock.amount < floor || lock.amount > Math.ceil(gross)) {
     throw new Error(
       `the maker would lock ${lock.amount} USDT units for ${amountSats} sat, outside the ` +
@@ -2377,10 +2409,29 @@ async function assetSubmarinePair(
   return pair;
 }
 
+/**
+ * The partner fee the maker declares on `from → to`, for the fee bound of a
+ * sat-priced swap. 0 when the pairs cannot be read: the stricter bound.
+ */
+async function declaredPartnerFeeBps(
+  readPairs: () => Promise<unknown>,
+  from: string,
+  to: string,
+): Promise<number> {
+  try {
+    const pairs = toMessageSafe(await readPairs()) as
+      Record<string, Record<string, unknown> | undefined> | undefined;
+    return pairPartnerFeeBps(pairs?.[from]?.[to]);
+  } catch (err) {
+    makerV2Log.warn("partner fee unavailable; using the maker's bound alone", err);
+    return 0;
+  }
+}
+
 /** The advertised BTC → USDT-RGB reverse pair, as the terms check needs it. */
 async function usdtRgbReversePair(
   active: SwapClient,
-): Promise<{ rate: number; percentageFee: number; lockupFee: number }> {
+): Promise<{ rate: number; percentageFee: number; lockupFee: number; partnerFeeBps: number }> {
   const pairs = toMessageSafe(await active.reversePairs()) as Record<
     string,
     Record<
@@ -2394,6 +2445,7 @@ async function usdtRgbReversePair(
     rate: Number(pair.rate),
     percentageFee: Number(pair.fees?.percentage ?? 0),
     lockupFee: Number(pair.fees?.minerFees?.lockup ?? 0),
+    partnerFeeBps: pairPartnerFeeBps(pair),
   };
 }
 
@@ -2401,10 +2453,10 @@ async function usdtRgbReversePair(
  * The least a reverse lockup may carry for an invoice of `invoiceAmount`:
  * the mirror of {@link maxLockupFor}, same headroom for the maker's fees.
  */
-export function minReverseLockupFor(invoiceAmount: number): number {
+export function minReverseLockupFor(invoiceAmount: number, partnerFeeBps = 0): number {
   return Math.max(
     0,
-    Math.ceil(invoiceAmount * (1 - MAX_LOCKUP_FEE_BPS / 10_000)) - MAX_LOCKUP_FLAT_SAT,
+    Math.ceil(invoiceAmount * (1 - maxFeeBps(partnerFeeBps) / 10_000)) - MAX_LOCKUP_FLAT_SAT,
   );
 }
 
@@ -2446,13 +2498,14 @@ export function assertReverseTerms(args: {
   preimageHash: string;
   invoice: { satoshi: number; paymentHash: string };
   onchainAmount: number;
+  partnerFeeBps?: number;
 }): void {
   const { amountSats, onchainAmount } = args;
   assertReverseInvoice(args);
   if (!Number.isSafeInteger(onchainAmount) || onchainAmount <= 0 || onchainAmount > amountSats) {
     throw new Error(`the maker quoted an unusable lockup of ${onchainAmount} sat`);
   }
-  const floor = minReverseLockupFor(amountSats);
+  const floor = minReverseLockupFor(amountSats, args.partnerFeeBps);
   if (onchainAmount < floor) {
     throw new Error(
       `the maker would lock ${onchainAmount} sat for a ${amountSats} sat payment, below the ` +
@@ -2517,6 +2570,8 @@ export async function createMakerV2ReverseSwap(
     );
   }
   if (rgb) await assertMakerTakesRgbLockHandOver(request.dapp?.makerUrl);
+  const partnerFeeBps =
+    rgb || lusdt ? 0 : await declaredPartnerFeeBps(() => active.reversePairs(), "BTC", to);
   const master = SwapMasterKey.fromWalletMnemonic(mnemonic, network);
   const index = await nextKeyIndex(active, master);
   const claimKey = master.deriveSwapKey(BigInt(index));
@@ -2574,6 +2629,7 @@ export async function createMakerV2ReverseSwap(
       amountSats,
       unitsPerSat: lusdtPair!.rate,
       minReceive: request.minReceive,
+      partnerFeeBps: lusdtPair!.partnerFeeBps,
     });
     liquidAsset = {
       assetId,
@@ -2588,6 +2644,7 @@ export async function createMakerV2ReverseSwap(
       preimageHash: preimage.sha256,
       invoice: decodedInvoice,
       onchainAmount,
+      partnerFeeBps,
     });
     // Before the record exists: a refused lock leaves nothing to pay.
     assertApprovedReceive(onchainAmount, request.minReceive, "sat");
@@ -2763,6 +2820,7 @@ export async function createMakerV2ChainSwap(
     receiveAmount,
     unitsPerSat: pair.rate,
     minReceive: request.minReceive,
+    partnerFeeBps: pair.partnerFeeBps,
   });
 
   // The sat value the swap settles for: the BTC side, or the claim for an L-USDT lock.

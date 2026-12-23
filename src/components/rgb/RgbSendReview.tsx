@@ -10,15 +10,17 @@ import { readRgbL1Endpoints, thirdPartyRgbProxies } from "@/lib/transfers/rgb-co
 import { useTranslation } from "react-i18next";
 import { Button, RgbNetworkIcon, Icon, PageHeader, ScrollArea, cn } from "kaleido-ui";
 import type { WithdrawDecodedRgbInvoice } from "@/lib/transfers/withdraw-execution";
+import type { RgbSendShortfallRemedy } from "@/lib/transfers/rgb-send-shortfall";
 import { BTC_ASSET_ID } from "@/types/wallet";
 
 function formatExpiresIn(
   expiresAt: number | undefined,
+  nowSec: number,
   expiredLabel: string,
   expiresInLabel: (time: string) => string,
 ): { valid: boolean; label: string } | null {
   if (expiresAt == null || !Number.isFinite(expiresAt)) return null;
-  const secondsLeft = expiresAt - Math.floor(Date.now() / 1000);
+  const secondsLeft = expiresAt - nowSec;
   if (secondsLeft <= 0) {
     return { valid: false, label: expiredLabel };
   }
@@ -55,6 +57,14 @@ export interface RgbSendReviewProps {
   };
   /** The invoice refuses this transfer (from a dry run): shown, and Sign is disabled. */
   invoiceRefusal?: string | null;
+  /** Fee or slot shortfall detected by the dry run: disables Sign and offers a working remedy. */
+  shortfall?: RgbSendShortfallRemedy | null;
+  /** Apply a dry-run-verified lower fee rate directly from the review screen. */
+  onSelectFeeRate?: (feeRateSatPerVb: number) => void;
+  /** Open the create-UTXOs dialog (optionally sized for a fee shortfall). */
+  onCreateUtxo?: (recommendedSizeSat?: number) => void;
+  /** Navigate to Deposit BTC when spendable BTC cannot fund the send fee. */
+  onDepositBtc?: () => void;
   onConfirm: () => void;
 }
 
@@ -79,6 +89,10 @@ export function RgbSendReview({
   witnessAmountSat,
   reviewLabels,
   invoiceRefusal = null,
+  shortfall = null,
+  onSelectFeeRate,
+  onCreateUtxo,
+  onDepositBtc,
   onConfirm,
 }: RgbSendReviewProps) {
   const { t } = useTranslation();
@@ -91,12 +105,21 @@ export function RgbSendReview({
 
   const recipientType = decodedRgbInvoice?.recipient_type ?? "";
   const isBlinded = /blind/i.test(recipientType) || (!recipientType && !witnessAmountSat);
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    if (decodedRgbInvoice?.expiration_timestamp == null) return;
+    const id = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [decodedRgbInvoice?.expiration_timestamp]);
   const expiry = useMemo(
     () =>
-      formatExpiresIn(decodedRgbInvoice?.expiration_timestamp, t("rgbUx.invoiceExpired"), (time) =>
-        t("rgbUx.invoiceExpiresIn", { time }),
+      formatExpiresIn(
+        decodedRgbInvoice?.expiration_timestamp,
+        nowSec,
+        t("rgbUx.invoiceExpired"),
+        (time) => t("rgbUx.invoiceExpiresIn", { time }),
       ),
-    [decodedRgbInvoice?.expiration_timestamp, t],
+    [decodedRgbInvoice?.expiration_timestamp, nowSec, t],
   );
   const expired = expiry != null && !expiry.valid;
   const mismatchedAsset = rgbInvoiceAssetMismatch(decodedRgbInvoice?.asset_id, selectedAssetId);
@@ -244,10 +267,9 @@ export function RgbSendReview({
             </div>
             {witnessAmountSat > 0 && (
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-white/75">{t("rgbUx.btcChange")}</span>
+                <span className="text-white/75">Recipient UTXO (witness)</span>
                 <span className="font-mono text-white">
-                  {witnessAmountSat.toLocaleString()} sats{" "}
-                  <span className="text-white/70">{t("rgbUx.newOutput")}</span>
+                  {witnessAmountSat.toLocaleString()} sats
                 </span>
               </div>
             )}
@@ -257,9 +279,111 @@ export function RgbSendReview({
             </div>
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-white/75">{reviewLabels.totalDeducted}</span>
-              <span className="font-mono font-semibold text-white">{amountLabel}</span>
+              <span className="font-mono font-semibold text-white">
+                {amountLabel}
+                {selectedAssetId !== BTC_ASSET_ID && estimatedFee + witnessAmountSat > 0
+                  ? ` + ${Math.round(estimatedFee + witnessAmountSat).toLocaleString()} sats`
+                  : ""}
+              </span>
             </div>
           </div>
+
+          {shortfall && !mismatchedAsset && !invoiceRefusal && (
+            <div
+              role="alert"
+              data-testid="rgb-send-shortfall"
+              className="space-y-2.5 rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-3 text-xs text-warning"
+            >
+              {shortfall.kind === "lower-fee-rate" && (
+                <>
+                  <p className="leading-relaxed">
+                    Your RGB slots have {shortfall.colorableSats.toLocaleString()} sats, which is
+                    not enough for {shortfall.currentFeeRate} sat/vB. Lowering the fee rate to{" "}
+                    <span className="font-semibold text-white">
+                      {shortfall.suggestedFeeRate} sat/vB
+                    </span>{" "}
+                    (~{shortfall.suggestedFeeSat.toLocaleString()} sats) works with your current
+                    slots, though confirmation may take longer.
+                  </p>
+                  {onSelectFeeRate && (
+                    <Button
+                      size="sm"
+                      variant="cta"
+                      className="w-full"
+                      data-testid="rgb-shortfall-lower-fee"
+                      onClick={() => onSelectFeeRate(shortfall.suggestedFeeRate)}
+                    >
+                      Use {shortfall.suggestedFeeRate} sat/vB
+                    </Button>
+                  )}
+                </>
+              )}
+              {shortfall.kind === "create-larger-utxo" && (
+                <>
+                  <p className="leading-relaxed">
+                    Your RGB slots have {shortfall.colorableSats.toLocaleString()} sats, short by ~
+                    {shortfall.shortfallSats.toLocaleString()} sats for the network fee. Create a{" "}
+                    <span className="font-semibold text-white">
+                      {shortfall.recommendedUtxoSize.toLocaleString()} sat
+                    </span>{" "}
+                    RGB slot from your spendable BTC to cover this send.
+                  </p>
+                  {onCreateUtxo && (
+                    <Button
+                      size="sm"
+                      variant="cta"
+                      className="w-full"
+                      data-testid="rgb-shortfall-create-utxo"
+                      onClick={() => onCreateUtxo(shortfall.recommendedUtxoSize)}
+                    >
+                      Create {shortfall.recommendedUtxoSize.toLocaleString()} sat slot
+                    </Button>
+                  )}
+                </>
+              )}
+              {shortfall.kind === "deposit-btc" && (
+                <>
+                  <p className="leading-relaxed">
+                    Not enough BTC to cover the network fee for this transfer. Add at least{" "}
+                    <span className="font-semibold text-white">
+                      {shortfall.neededBtcSats.toLocaleString()} sats
+                    </span>{" "}
+                    of BTC to continue.
+                  </p>
+                  {onDepositBtc && (
+                    <Button
+                      size="sm"
+                      variant="cta"
+                      className="w-full"
+                      data-testid="rgb-shortfall-deposit-btc"
+                      onClick={onDepositBtc}
+                    >
+                      Deposit BTC
+                    </Button>
+                  )}
+                </>
+              )}
+              {shortfall.kind === "needs-slot" && (
+                <>
+                  <p className="leading-relaxed">
+                    This RGB transfer needs a spare colorable UTXO to hold the change. Create one to
+                    continue.
+                  </p>
+                  {onCreateUtxo && (
+                    <Button
+                      size="sm"
+                      variant="cta"
+                      className="w-full"
+                      data-testid="rgb-shortfall-create-slot"
+                      onClick={() => onCreateUtxo()}
+                    >
+                      Create RGB slot
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           {foreignProxies.length > 0 && (
             <div
@@ -297,7 +421,12 @@ export function RgbSendReview({
           variant="cta"
           className="w-full"
           disabled={
-            busy || expired || mismatchedAsset || needsProxyConsent || Boolean(invoiceRefusal)
+            busy ||
+            expired ||
+            mismatchedAsset ||
+            needsProxyConsent ||
+            Boolean(invoiceRefusal) ||
+            Boolean(shortfall)
           }
           onClick={onConfirm}
           data-testid="rgb-sign-and-send"

@@ -331,6 +331,7 @@ export const es: TranslationSchema = {
   },
 
   common: {
+    tryAgainIn: "Inténtalo de nuevo en {{seconds}}s",
     appName: "KaleidoSwap",
     close: "Cerrar",
     copy: "Copiar",
@@ -1710,6 +1711,13 @@ export const es: TranslationSchema = {
     arriving: "En camino a tu wallet",
     limits: "Límites: {{limits}}",
     feeTerms: "Comisión del maker {{fee}}",
+    partnerFee: "Comisión del socio (incluida)",
+    amountTooLow: "Importe demasiado bajo",
+    amountTooHigh: "Importe demasiado alto",
+    minimumIs: "El mínimo para este swap es {{limit}}.",
+    maximumIs: "El máximo para este swap es {{limit}}.",
+    useMinimum: "Usar mínimo",
+    useMaximum: "Usar máximo",
     lbtcFeeNotice:
       "Las comisiones de red se pagan en L-BTC: mantén al menos {{amount}} de L-BTC en tu cuenta Liquid.",
     lbtcHeld: "Tienes {{amount}}.",
@@ -1954,5 +1962,27 @@ export const es: TranslationSchema = {
     busy: "Pidiendo al faucet…",
     sent: "En camino: {{assets}}. Aparecerán en unos minutos.",
     nothingSent: "El faucet no envió nada.",
+  },
+  whatsNew: {
+    title: "Novedades",
+    version: "Versión {{version}}",
+    gotIt: "Entendido",
+    fullChangelog: "Registro de cambios completo",
+    releases: {
+      v1_0_4: {
+        paymentTerms:
+          "Los pagos de Spark y Arkade se detienen si el importe o el token no es el que confirmaste.",
+        refunds: "Swaps: se pueden reembolsar más depósitos bloqueados, incluido USDT en Liquid.",
+        partnerFee: "Los swaps muestran la comisión del socio incluida en el precio.",
+        siteSends:
+          "Los envíos que piden los sitios esperan a que se aclare un envío anterior de resultado incierto.",
+      },
+      v1_0_3: {
+        rgbMainnet: "RGB en mainnet vuelve a conectarse de forma fiable.",
+        assetDetail: "El detalle de un activo muestra cómo se reparte tu saldo entre las redes.",
+        saferSwaps: "Los swaps y retiros hacen más comprobaciones antes de mover fondos.",
+        lnd: "Nodos LND: los pagos y su consulta vuelven a funcionar.",
+      },
+    },
   },
 };

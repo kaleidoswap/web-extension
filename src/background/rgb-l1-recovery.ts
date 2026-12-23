@@ -7,7 +7,11 @@ import {
   setRgbCopyContext,
   summarizeRgbState,
 } from "@/background/rgb-backup-copies";
-import { readRgbBackupSync, setRgbUploadsHeld } from "@/background/rgb-backup-state";
+import {
+  readRgbBackupSync,
+  setRgbUploadsHeld,
+  updateRgbBackupSync,
+} from "@/background/rgb-backup-state";
 import { uncheckedRgbL1Config } from "@/background/rgb-l1-repair";
 import { enqueueRgbLifecycleOperation } from "@/background/rgb-lifecycle-queue";
 import {
@@ -138,7 +142,9 @@ async function changeState<T>(
   const previousData = await chrome.storage.local.get(PREVIOUS_DATA_KEYS);
   const wasHeld = await isPreviousDataHeld();
   if (wasHeld && options.refuseHeld) throw new RgbPreviousDataHoldError();
-  const uploadsHeld = (await readRgbBackupSync()).held?.includes(network) === true;
+  const backupSyncBefore = await readRgbBackupSync();
+  const uploadsHeld = backupSyncBefore.held?.includes(network) === true;
+  const uploadOwed = backupSyncBefore.owed === true;
 
   let previous: State | null = null;
   let checkedOpen = false;
@@ -165,8 +171,11 @@ async function changeState<T>(
       if (!checkedOpen) await closeRgbL1(protocolManager);
       return value;
     };
-    const result = await enqueueRgbLifecycleOperation(() => holdRgbWhile(replace));
-    await reconnectChecked(wallet, network, options.acceptOutdated);
+    const result = await holdRgbWhile(async () => {
+      const value = await enqueueRgbLifecycleOperation(replace);
+      await reconnectChecked(wallet, network, options.acceptOutdated);
+      return value;
+    });
     // An unreadable state opens as a new wallet, with the state set aside.
     if (!isOpen(protocolManager) || (!wasHeld && (await isPreviousDataHeld()))) {
       throw new Error("The wallet could not open this copy");
@@ -193,6 +202,7 @@ async function changeState<T>(
         await chrome.storage.local.set(previousData);
       }
       await setRgbUploadsHeld(network, uploadsHeld);
+      if (uploadOwed) await updateRgbBackupSync({ owed: true });
     }
     await enqueueRgbLifecycleOperation(() => closeRgbL1(protocolManager));
     await connectRgbFamilyAfterUnlock({ protocolManager, mnemonic }).catch((reconnect) =>

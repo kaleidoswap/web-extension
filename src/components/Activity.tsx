@@ -24,6 +24,9 @@ import {
   DialogTitle,
   DialogDescription,
 } from "kaleido-ui";
+import { FlowVisual } from "./shared/FlowVisual";
+import { Spinner } from "./shared/spinner";
+import { MultiLayerOrbitEmpty } from "./shared/MultiLayerOrbitEmpty";
 import { OnchainIcon } from "./shared/OnchainIcon";
 import { NetworkBadgeWrapper } from "./shared/NetworkBadgeWrapper";
 
@@ -72,7 +75,8 @@ export function Activity() {
   const setCurrentView = useWalletStore((state) => state.setCurrentView);
   const { format: formatBtcAmount } = useBitcoinFormat();
 
-  const { items, isLoading, isRefreshing, loadError, loadWarning, refresh } = useActivityData();
+  const { items, isLoading, isSettling, isRefreshing, loadError, loadWarning, refresh } =
+    useActivityData();
 
   const [activeTab, setActiveTab] = useState<ActivityTab>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -394,7 +398,7 @@ export function Activity() {
               data: item,
             };
           })}
-          isLoading={isLoading}
+          isLoading={isLoading || ((isSettling || isRefreshing) && filteredItems.length === 0)}
           error={items.length === 0 ? loadError : null}
           hasActiveFilters={hasActiveFilters}
           expandedId={expandedId}
@@ -402,11 +406,11 @@ export function Activity() {
           onRetry={refresh}
           onClearFilters={clearFilters}
           emptyIcon={
-            <Icon
-              name={activeTab === "swaps" ? "swap_horiz" : "receipt_long"}
-              className="text-white/30"
-              style={{ fontSize: "32px" }}
-            />
+            activeTab === "swaps" ? (
+              <FlowVisual kind="swap" state="active" fromNetwork="btc" toNetwork="rgb" size={88} />
+            ) : (
+              <MultiLayerOrbitEmpty />
+            )
           }
           renderEmptyActions={() => (
             <div className="w-full max-w-56">
@@ -516,6 +520,15 @@ export function Activity() {
             ) : null
           }
         />
+        {isSettling && !isLoading && filteredItems.length > 0 && (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-2 py-3 text-xs text-muted-foreground"
+          >
+            <Spinner size="xs" tone="muted" />
+            Loading activity...
+          </div>
+        )}
       </div>
     );
   }

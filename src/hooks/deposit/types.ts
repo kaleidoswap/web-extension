@@ -86,6 +86,10 @@ export interface DepositGenerationState {
    * settled. Defaults to RGB_RECEIVE_MIN_CONFIRMATIONS; user may choose at least 1.
    */
   rgbMinConfirmations: number;
+  /** Number of transfers an RGB invoice can accept (rgb-lib quota, default 1). */
+  rgbQuota?: number;
+  /** How received amounts are validated ('Whatever' default, 'Exact', 'AtLeast'). */
+  rgbAmountPolicy?: "Whatever" | "Exact" | "AtLeast";
   /**
    * Unix seconds the currently-displayed RGB invoice expires at, as reported by
    * the backend (falls back to issue-time + expiry). `null` when no RGB invoice
@@ -108,6 +112,8 @@ export interface DepositGenerationState {
   setLnBtcAmount: (val: string) => void;
   setRgbExpirySeconds: (val: number) => void;
   setRgbMinConfirmations: (val: number) => void;
+  setRgbQuota?: (val: number) => void;
+  setRgbAmountPolicy?: (val: "Whatever" | "Exact" | "AtLeast") => void;
   handleLnBtcAmountChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   handleAmountChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   /**

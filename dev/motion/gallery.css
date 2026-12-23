@@ -1,0 +1,4 @@
+/* The app stylesheet keeps dev pages out of its class scan; this entry puts
+   the gallery's own markup back in for the dev server only. */
+@import "../../src/index.css";
+@source "./";

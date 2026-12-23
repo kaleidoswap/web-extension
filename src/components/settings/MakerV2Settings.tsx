@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Spinner } from "@/components/shared/spinner";
-import { Button, Input, Label, useToast } from "kaleido-ui";
+import { Button, Input, Label, cn, useToast } from "kaleido-ui";
 
 import {
   getMakerV2State,
@@ -29,6 +29,7 @@ const settingsLog = log.scope("MakerV2Settings");
 export function MakerV2Settings() {
   const { toast } = useToast();
   const [state, setState] = useState<MakerV2State | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [makerUrl, setMakerUrl] = useState("");
   const lane = mutinynetMakerLane(makerUrl.trim());
   const [apiKey, setApiKey] = useState("");
@@ -42,6 +43,8 @@ export function MakerV2Settings() {
       setMakerUrl((current) => current || next.makerUrl || "");
     } catch (err) {
       settingsLog.warn("could not read maker-rs v2 state", err);
+    } finally {
+      setLoaded(true);
     }
   }, []);
 
@@ -131,7 +134,10 @@ export function MakerV2Settings() {
           {!makerUrl && (
             <button
               type="button"
-              className="px-1 text-xxs font-bold uppercase tracking-wider text-primary"
+              className={cn(
+                "px-1 text-xxs font-bold uppercase tracking-wider text-primary",
+                !loaded && "invisible",
+              )}
               onClick={() => setMakerUrl(NEXT_MAKER_URL)}
             >
               Use Mutinynet · Next
@@ -174,7 +180,11 @@ export function MakerV2Settings() {
           </div>
         )}
 
-        <Button onClick={save} disabled={saving || !makerUrl.trim()} className="w-full">
+        <Button
+          onClick={save}
+          disabled={saving || !makerUrl.trim()}
+          className={cn("w-full", !loaded && "invisible")}
+        >
           {saving ? (
             <Spinner size="sm" tone="current" />
           ) : state?.configured ? (

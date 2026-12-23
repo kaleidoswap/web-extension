@@ -111,9 +111,11 @@ describe("blinded invoice amount", () => {
     expect(q(el, "rgb-receive-amount")).not.toBeNull();
   });
 
-  it("witness always takes an amount, with no choice", () => {
+  it("witness also defaults to any amount and lets the user choose a fixed amount", () => {
     const el = render({ usePrivacy: false });
-    expect(q(el, "rgb-receive-any-amount")).toBeNull();
+    expect(q(el, "rgb-receive-any-amount")?.getAttribute("aria-checked")).toBe("true");
+    expect(q(el, "rgb-receive-amount")).toBeNull();
+    act(() => (q(el, "rgb-receive-fixed-amount") as HTMLButtonElement).click());
     expect(q(el, "rgb-receive-amount")).not.toBeNull();
   });
 });

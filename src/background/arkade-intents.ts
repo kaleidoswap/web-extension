@@ -282,7 +282,13 @@ export async function setArkadeIntentsConfig(
 
 /** The settings a live client's transport is built from. */
 function solverSelection(config: ArkadeIntentsConfig): string {
-  return JSON.stringify([config.provider, config.solverUrl, config.relays, config.solverPubkey]);
+  return JSON.stringify([
+    config.provider,
+    config.solverUrl,
+    config.relays,
+    config.solverPubkey,
+    config.covclaimdPubkey,
+  ]);
 }
 
 /** Cheap keepalive predicate: true while the last reconcile saw live swaps. */

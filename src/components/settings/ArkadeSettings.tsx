@@ -93,7 +93,7 @@ export function ArkadeSettings() {
   ) as "mainnet" | "signet";
   const isSavingRef = useRef(false);
 
-  const [delegationEnabled, setDelegationEnabled] = useState(false);
+  const [delegationEnabled, setDelegationEnabled] = useState<boolean | null>(null);
   const [delegatorUrl, setDelegatorUrl] = useState<string>(ARKADE_DELEGATOR_URLS["mainnet"]);
   const [savedDelegatorUrl, setSavedDelegatorUrl] = useState<string>(
     ARKADE_DELEGATOR_URLS["mainnet"],
@@ -262,8 +262,8 @@ export function ArkadeSettings() {
               <SwitchRow
                 label={t("arkadeLive.enableDelegation")}
                 description={t("arkadeLive.delegationHint")}
-                checked={delegationEnabled}
-                disabled={isSaving}
+                checked={delegationEnabled === true}
+                disabled={isSaving || delegationEnabled === null}
                 onCheckedChange={(checked) =>
                   void save({ delegationEnabled: checked, delegatorUrl: savedDelegatorUrl })
                 }
@@ -287,7 +287,7 @@ export function ArkadeSettings() {
                 </p>
               )}
 
-              {!delegationEnabled && (
+              {delegationEnabled === false && (
                 <p className="text-xxs text-warning">{t("arkadeLive.lockedNoRenewalHint")}</p>
               )}
 

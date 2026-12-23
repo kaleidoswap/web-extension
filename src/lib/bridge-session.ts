@@ -45,8 +45,15 @@ const LEGACY_ASSET_DECIMALS: Readonly<Record<string, number>> = {
   USDT: 6,
 };
 
+const MAX_BRIDGE_DECIMALS = 30;
+
 function validDecimals(value: number | undefined): number | undefined {
-  return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  return value !== undefined &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= MAX_BRIDGE_DECIMALS
+    ? value
+    : undefined;
 }
 
 function legacyAssetDecimals(ticker: string): number | undefined {

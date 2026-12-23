@@ -8,12 +8,19 @@
 const KEY = "own_spend_txids";
 const LIMIT = 200;
 
+let writeQueue: Promise<void> = Promise.resolve();
+
 export async function rememberOwnSpend(txid: string | null | undefined): Promise<void> {
   if (!txid) return;
-  const known = await ownSpendTxids();
-  known.delete(txid);
-  const next = [...known, txid].slice(-LIMIT);
-  await chrome.storage.local.set({ [KEY]: next }).catch(() => undefined);
+  const run = async () => {
+    const known = await ownSpendTxids();
+    known.delete(txid);
+    const next = [...known, txid].slice(-LIMIT);
+    await chrome.storage.local.set({ [KEY]: next }).catch(() => undefined);
+  };
+  const next = writeQueue.then(run, run);
+  writeQueue = next.catch(() => undefined);
+  return next;
 }
 
 export async function ownSpendTxids(): Promise<Set<string>> {

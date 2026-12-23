@@ -42,7 +42,7 @@ export function NostrConnect() {
   const [session, setSession] = useState<Nip46SessionView | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [allSitesGranted, setAllSitesGranted] = useState(false);
+  const [allSitesGranted, setAllSitesGranted] = useState<boolean | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   // A connect replaces the single-use secret and adds a client: keep the
@@ -182,7 +182,7 @@ export function NostrConnect() {
             </p>
           </div>
 
-          {!allSitesGranted && (
+          {allSitesGranted === false && (
             <div className="rounded-xl bg-warning/10 p-4 space-y-3">
               <div className="flex items-start gap-3">
                 <Icon name="warning" className="text-icon-xl text-warning shrink-0 mt-0.5" />

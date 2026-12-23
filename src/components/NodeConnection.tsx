@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Spinner } from "@/components/shared/spinner";
-import { AlertBanner, Button, Icon, Input, Label, useToast } from "kaleido-ui";
+import { AlertBanner, Button, Icon, Input, Label, cn, useToast } from "kaleido-ui";
 import { log } from "@/lib/log";
 import { useWalletStore } from "@/store/wallet-store";
 import * as backgroundApi from "@/lib/runtime/background-api-protocol";
@@ -43,6 +43,7 @@ export function NodeConnection() {
   const isRlnConnected = accounts.RGB.connected;
 
   const { toast } = useToast();
+  const [loaded, setLoaded] = useState(false);
   const [transport, setTransport] = useState<Transport>("http");
   const [makerUrl, setMakerUrl] = useState(DEFAULT_MAKER_URL);
   const [nodeUrl, setNodeUrl] = useState(DEFAULT_NODE_URL);
@@ -73,6 +74,7 @@ export function NodeConnection() {
         }
         if (result[STORAGE_KEYS.SAVED_MAKER_URL]) setMakerUrl(result[STORAGE_KEYS.SAVED_MAKER_URL]);
         if (result[STORAGE_KEYS.SAVED_RGB_TRANSPORT] === "nwc") setTransport("nwc");
+        setLoaded(true);
         if (masterMnemonic) {
           const credentialOwner =
             typeof savedNodeUrl === "string" ? normalizeHttpUrl(savedNodeUrl) : "";
@@ -94,6 +96,7 @@ export function NodeConnection() {
         }
       } catch (error) {
         log.error("Failed to load saved connection:", error);
+        if (!cancelled) setLoaded(true);
       }
     };
     loadSavedConnection();
@@ -264,10 +267,12 @@ export function NodeConnection() {
   };
 
   const connectDisabled =
-    isConnecting || (transport === "http" ? !makerUrl.trim() || !nodeUrl.trim() : !nwcUri.trim());
+    !loaded ||
+    isConnecting ||
+    (transport === "http" ? !makerUrl.trim() || !nodeUrl.trim() : !nwcUri.trim());
 
   return (
-    <div className="space-y-4 p-4">
+    <div className={cn("space-y-4 p-4", !loaded && "invisible")}>
       {/* Transport picker — Direct (URL + optional Biscuit) vs Nostr Wallet
           Connect (paste a connection string). The maker URL is shared by both. */}
       {!isRlnConnected && (
@@ -362,7 +367,9 @@ export function NodeConnection() {
           </Label>
           <Input
             id="nwc-uri"
-            type="text"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
             placeholder="nostr+walletconnect://..."
             value={nwcUri}
             onChange={(e) => setNwcUri(e.target.value)}
