@@ -178,6 +178,7 @@ vi.mock("@/background/session", () => {
     setNostrIdentityRemovedInSession: vi.fn(),
     getSessionMnemonic: vi.fn(async () => mnemonic),
     getUnlockBackoffRemainingMs: vi.fn(() => 0),
+    hydrateUnlockThrottle: vi.fn().mockResolvedValue(undefined),
     invalidateWalletSessionAuthorization: vi.fn(),
     getWalletMnemonic: vi.fn(() => mnemonic),
     isUnlockingInProgress: vi.fn(() => unlocking),
@@ -965,6 +966,69 @@ describe("background wallet lifecycle ownership", () => {
     expect(harness.connectRgbFamilyAfterUnlock).not.toHaveBeenCalled();
   });
 
+  it("checks one password at a time when a second unlock arrives during the first", async () => {
+    const { verifyPasswordArgon2 } = await import("@/lib/wallet/crypto");
+    const { hydrateUnlockThrottle, recordUnlockFailure } = await import("@/background/session");
+    seedStorage({
+      [STORAGE_KEYS.PASSWORD_HASH]: "hash",
+      [STORAGE_KEYS.PASSWORD_SALT]: "salt",
+    });
+    vi.mocked(verifyPasswordArgon2).mockClear().mockResolvedValueOnce(false);
+    vi.mocked(recordUnlockFailure).mockClear();
+    let finishReload!: () => void;
+    vi.mocked(hydrateUnlockThrottle)
+      .mockClear()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishReload = resolve;
+          }),
+      );
+
+    const first = dispatch({ action: "WALLET_UNLOCK", data: { password: "guess one" } });
+    await vi.waitFor(() => expect(hydrateUnlockThrottle).toHaveBeenCalledTimes(1));
+    expect(await dispatch({ action: "WALLET_UNLOCK", data: { password: "guess two" } })).toEqual({
+      success: false,
+      error: "Unlock already in progress",
+    });
+    finishReload();
+
+    expect(await first).toEqual({ success: false, error: "Incorrect password" });
+    expect(verifyPasswordArgon2).toHaveBeenCalledTimes(1);
+    expect(recordUnlockFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps one password check at a time after a lock cleared the unlock flag", async () => {
+    const { verifyPasswordArgon2 } = await import("@/lib/wallet/crypto");
+    const { setUnlockingInProgress } = await import("@/background/session");
+    seedStorage({
+      [STORAGE_KEYS.PASSWORD_HASH]: "hash",
+      [STORAGE_KEYS.PASSWORD_SALT]: "salt",
+    });
+    let finishCheck!: (valid: boolean) => void;
+    vi.mocked(verifyPasswordArgon2)
+      .mockClear()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finishCheck = resolve;
+          }),
+      );
+
+    const first = dispatch({ action: "WALLET_UNLOCK", data: { password: "guess one" } });
+    await vi.waitFor(() => expect(verifyPasswordArgon2).toHaveBeenCalledTimes(1));
+    // What the teardown of a lock does to the flag.
+    setUnlockingInProgress(false);
+    expect(await dispatch({ action: "WALLET_UNLOCK", data: { password: "guess two" } })).toEqual({
+      success: false,
+      error: "Unlock already in progress",
+    });
+    finishCheck(false);
+
+    expect(await first).toEqual({ success: false, error: "Incorrect password" });
+    expect(verifyPasswordArgon2).toHaveBeenCalledTimes(1);
+  });
+
   it("does not let REFRESH_NOSTR_IDENTITY re-cache a session after a lock", async () => {
     const { cacheSession } = await import("@/background/session");
     const { loadImportedNostrIdentitySecret } = await import("@/protocols/nostr/identity-store");
@@ -1053,6 +1117,36 @@ describe("background wallet lifecycle ownership", () => {
     ).toMatchObject({ success: true });
     expect(nwc.nwcRestoreConnections).toHaveBeenCalledTimes(1);
     expect(nip46.nip46Restore).toHaveBeenCalledTimes(1);
+    await dispatch({ action: "WALLET_LOCK" });
+  });
+
+  it("does not let a lock that is still ending announce itself over a newer unlock", async () => {
+    let finishDisconnect!: () => void;
+    harness.protocolManager.disconnectAll.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishDisconnect = resolve;
+        }),
+    );
+    harness.protocolManager.disconnectAll.mockClear();
+    const lock = dispatch({ action: "WALLET_LOCK" });
+    await vi.waitFor(() => expect(harness.protocolManager.disconnectAll).toHaveBeenCalled());
+
+    harness.broadcastWalletStateChanged.mockClear();
+    const unlock = dispatch({
+      action: "WALLET_UNLOCK_SESSION",
+      data: { mnemonic: "old wallet mnemonic" },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    finishDisconnect();
+
+    await lock;
+    expect(await unlock).toMatchObject({ success: true });
+    const statuses = harness.broadcastWalletStateChanged.mock.calls.map(
+      ([state]) => (state as { walletStatus: string }).walletStatus,
+    );
+    expect(statuses[0]).toBe("locked");
+    expect(statuses.slice(1)).not.toContain("locked");
     await dispatch({ action: "WALLET_LOCK" });
   });
 

@@ -42,7 +42,6 @@ import {
 import * as backgroundApi from "@/lib/runtime/background-api-protocol";
 import { useTranslateCaughtError } from "@/lib/errors/translate-caught-error";
 import { isKnownUsdtAsset, usdtRgbContractId } from "@/lib/assets/known-assets";
-import { usdtMainnetCap } from "@/lib/wallet/rgb-mainnet";
 import {
   resolveLightningDepositProvider,
   resolveRgbAccountTitle,
@@ -327,13 +326,17 @@ function DepositInner() {
   });
 
   // ---------------------------------------------------------------------------
+  const rgbL1Network = useWalletStore((state) => state.accounts.RGB_L1.network);
+  // The contract a first USDT receive names. Without a shipped contract (or on
+  // an RLN node) the invoice stays open to any asset.
+  const firstUsdtId = isConnected.RGB_L1 ? usdtRgbContractId(rgbL1Network) : null;
   // An RGB receive not bound to an asset the wallet holds: any asset, or the
   // first USDT.
   const startNewRgbReceive = (usdt: boolean) => {
     setReceiveUsdt(usdt);
     setIsNewAsset(true);
     setNewAssetAccount("RGB");
-    setNewAssetId("");
+    setNewAssetId(usdt ? (firstUsdtId ?? "") : "");
     setSelectedAssetId("");
     setStep("generate-invoice");
     setNetwork("onchain");
@@ -425,21 +428,6 @@ function DepositInner() {
     [allAssets, searchQuery],
   );
 
-  // Mainnet RGB USDT is capped per wallet while this is a beta.
-  const rgbL1Network = useWalletStore((state) => state.accounts.RGB_L1.network);
-  const rgbUsdtCap = useMemo(() => {
-    if (rgbL1Network !== "mainnet") return null;
-    const usdtId = usdtRgbContractId("mainnet");
-    const receivingUsdt =
-      receiveUsdt || (usdtId !== null && (selectedAssetId === usdtId || newAssetId === usdtId));
-    if (!receivingUsdt) return null;
-    const held = assetInventory.find(
-      (asset) =>
-        asset.asset_id === usdtId && (asset.accountId === "RGB_L1" || asset.accountId === "RGB"),
-    );
-    return usdtMainnetCap(held?.balance.total ?? 0, held?.precision ?? 6);
-  }, [rgbL1Network, receiveUsdt, selectedAssetId, newAssetId, assetInventory]);
-
   const ownedRgbAssets = useMemo(
     () =>
       allAssets.filter((asset) => asset.accountId === "RGB" && asset.asset_id !== ANY_RGB_ASSET_ID),
@@ -452,7 +440,7 @@ function DepositInner() {
     ? newAssetAccount === "RGB"
       ? (ownedRgbAssets.find((asset) => asset.asset_id === newAssetId.trim()) ??
         (receiveUsdt
-          ? { asset_id: "", ticker: "USDT", name: "USDT", precision: 6 }
+          ? { asset_id: newAssetId, ticker: "USDT", name: "USDT", precision: 6 }
           : {
               asset_id: "",
               ticker: "RGB",
@@ -803,8 +791,18 @@ function DepositInner() {
         selectedAssetId={selectedAssetId}
         isNewAsset={isNewAsset}
         rgbReceiveUsdt={receiveUsdt}
-        rgbUsdtCap={rgbUsdtCap}
-        rgbExpectedUsdtId={receiveUsdt ? usdtRgbContractId(rgbL1Network) : null}
+        onAddRgbBtc={() => {
+          gen.resetGeneration();
+          setReceiveUsdt(false);
+          setIsNewAsset(false);
+          setNewAssetAccount(null);
+          setNewAssetId("");
+          setSelectedAssetId(BTC_ASSET_ID);
+          setWalletChoice("RGB");
+          setNetwork("onchain");
+          setBtcLiquidSelected(false);
+          setExternalLightningSelected(false);
+        }}
         rgbQuickReceive={quickRgb}
         onRgbQuickReceiveHandled={() => setQuickRgb(false)}
         channelsLoading={channelsLoading}

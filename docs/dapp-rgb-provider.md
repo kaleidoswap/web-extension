@@ -266,6 +266,10 @@ const assets = await window.rgb.listAssets();
 const { balance } = await window.rgb.getAssetBalance("rgb:…");
 ```
 
+`getAssetBalance` rejects an asset the wallet does not know with
+`ASSET_NOT_FOUND`. A `balance` of 0 means the wallet knows the asset but holds
+none of it.
+
 ## Sending
 
 ```js

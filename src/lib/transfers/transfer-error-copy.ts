@@ -42,7 +42,7 @@ const GENERIC_DETAIL =
 // deciding its copy is a compile error, not a silent generic fallback.
 const DETAIL_BY_CATEGORY: Record<TransferErrorCategory, string> = {
   "insufficient-allocations":
-    "This RGB transfer needs a spare colorable UTXO to hold the change. Create one to continue.",
+    "Your wallet needs a small Bitcoin transaction before it can send this asset. Review the transfer again to prepare it.",
   "insufficient-assignments":
     "Not enough of this asset is available to spend yet. Wait for pending transfers to settle, then try again.",
   "insufficient-balance": "Not enough bitcoin to cover this amount and the network fee.",

@@ -130,16 +130,6 @@ const translations = {
     ko: "BTC 입금",
     zh: "充值 BTC",
   },
-  "Create RGB slot": {
-    it: "Crea slot RGB",
-    es: "Crear ranura RGB",
-    fr: "Créer un emplacement RGB",
-    de: "RGB-Slot erstellen",
-    pt: "Criar slot RGB",
-    ja: "RGBスロットを作成",
-    ko: "RGB 슬롯 생성",
-    zh: "创建 RGB 槽位",
-  },
   "Expired slots released": {
     it: "Slot scaduti liberati",
     es: "Ranuras vencidas liberadas",

@@ -24,6 +24,9 @@ import {
   Card,
 } from "kaleido-ui";
 import { useDomLocalization } from "@/i18n/dom-localizer";
+import { isOfficialRgbUsdt } from "@/lib/assets/known-assets";
+import { qrNetworkLogo } from "@/components/shared/qr-network-logo";
+import { formatAssetUnits, officialUsdtAmount } from "./rgb-amount";
 import { NOSTR_KIND_NAME_SLUGS, NOSTR_KIND_ACTION_SLUGS } from "@/protocols/nostr/event-kinds";
 import { ensureOriginsPermission } from "@/lib/runtime/host-permissions";
 import { CONFIRMATION_POPUP_AUTO_DENY_MS, isConfirmationExpired } from "@/lib/confirmation-timing";
@@ -591,16 +594,6 @@ function zapPaymentRows(p: ConfirmationParams, t: Translate): DetailRowData[] {
 // Request type definitions
 // ---------------------------------------------------------------------------
 
-/** An asset amount in base units (decimal string) at the asset's precision. */
-function formatAssetUnits(units: string | undefined, precision = 0): string {
-  const raw = /^[0-9]+$/.test(units ?? "") ? (units as string) : "0";
-  if (!precision) return BigInt(raw).toLocaleString();
-  const padded = raw.padStart(precision + 1, "0");
-  const whole = padded.slice(0, -precision);
-  const frac = padded.slice(-precision).replace(/0+$/, "");
-  return `${BigInt(whole).toLocaleString()}${frac ? `.${frac}` : ""}`;
-}
-
 /** Sats per whole unit of the asset, rounded to whole sats. */
 function pricePerUnit(p: ConfirmationParams): string {
   const units = Number(p.offerAmount ?? 0);
@@ -620,7 +613,7 @@ interface RequestConfig {
     | ((
         params: ConfirmationParams,
         t: Translate,
-      ) => { label: string; value: string; sub?: string } | null)
+      ) => { label: string; value: string; sub?: string; usdt?: boolean } | null)
     | null;
   details: (
     params: ConfirmationParams,
@@ -1392,7 +1385,10 @@ const REQUEST_CONFIGS: Record<string, RequestConfig> = {
       label: t("confirmation.hero.receiveAsset"),
       value: p.anyAsset
         ? t("confirmation.hero.anyAsset")
-        : truncate(p.assetId || t("confirmation.hero.unknownAsset"), 10, 8),
+        : isOfficialRgbUsdt(p.assetId)
+          ? (officialUsdtAmount(p.assetId, p.amount) ?? "USDT")
+          : truncate(p.assetId || t("confirmation.hero.unknownAsset"), 10, 8),
+      usdt: isOfficialRgbUsdt(p.assetId),
       sub: t("confirmation.hero.validFor", { duration: formatExpiry(p.durationSeconds || 3600) }),
     }),
     details: (p, t) => [
@@ -1412,7 +1408,7 @@ const REQUEST_CONFIGS: Record<string, RequestConfig> = {
         ? [
             {
               label: t("confirmation.details.amount"),
-              value: Number(p.amount).toLocaleString(),
+              value: officialUsdtAmount(p.assetId, p.amount) ?? Number(p.amount).toLocaleString(),
               highlight: true,
             },
           ]
@@ -1437,7 +1433,10 @@ const REQUEST_CONFIGS: Record<string, RequestConfig> = {
       value: t("confirmation.hero.cancelReceive"),
       sub: p.anyAsset
         ? t("confirmation.hero.anyAsset")
-        : truncate(p.assetId || t("confirmation.hero.unknownAsset"), 10, 8),
+        : isOfficialRgbUsdt(p.assetId)
+          ? (officialUsdtAmount(p.assetId, p.amount) ?? "USDT")
+          : truncate(p.assetId || t("confirmation.hero.unknownAsset"), 10, 8),
+      usdt: isOfficialRgbUsdt(p.assetId),
     }),
     details: (p, t) => [
       {
@@ -1454,7 +1453,12 @@ const REQUEST_CONFIGS: Record<string, RequestConfig> = {
             copyable: true,
           },
       ...(p.amount !== undefined
-        ? [{ label: t("confirmation.details.amount"), value: Number(p.amount).toLocaleString() }]
+        ? [
+            {
+              label: t("confirmation.details.amount"),
+              value: officialUsdtAmount(p.assetId, p.amount) ?? Number(p.amount).toLocaleString(),
+            },
+          ]
         : []),
       {
         label: t("confirmation.details.invoiceType"),
@@ -1909,10 +1913,13 @@ const REQUEST_CONFIGS: Record<string, RequestConfig> = {
     warningKey: "confirmation.requests.rgbTransfer.warning",
     hero: (p, t) => ({
       label: t("confirmation.hero.youWillSend"),
-      value: t("confirmation.hero.sendUnits", {
-        amount: (p.amount ?? p.assignment?.value ?? "?").toLocaleString(),
-      }),
+      value:
+        officialUsdtAmount(p.assetId, p.amount ?? p.assignment?.value) ??
+        t("confirmation.hero.sendUnits", {
+          amount: (p.amount ?? p.assignment?.value ?? "?").toLocaleString(),
+        }),
       sub: truncate(p.assetId || "", 8, 6),
+      usdt: isOfficialRgbUsdt(p.assetId),
     }),
     details: (p, t) => [
       {
@@ -1923,7 +1930,9 @@ const REQUEST_CONFIGS: Record<string, RequestConfig> = {
       },
       {
         label: t("confirmation.details.amount"),
-        value: (p.amount ?? p.assignment?.value ?? "N/A").toLocaleString(),
+        value:
+          officialUsdtAmount(p.assetId, p.amount ?? p.assignment?.value) ??
+          (p.amount ?? p.assignment?.value ?? "N/A").toLocaleString(),
         danger: true,
         highlight: true,
       },
@@ -1957,9 +1966,11 @@ const REQUEST_CONFIGS: Record<string, RequestConfig> = {
         ? [
             {
               label: t("confirmation.details.dailyAllowanceLeft"),
-              value: t("confirmation.hero.sendUnits", {
-                amount: Number(p.allowance.remaining ?? 0).toLocaleString(),
-              }),
+              value:
+                officialUsdtAmount(p.assetId, p.allowance.remaining ?? 0) ??
+                t("confirmation.hero.sendUnits", {
+                  amount: Number(p.allowance.remaining ?? 0).toLocaleString(),
+                }),
             },
           ]
         : []),
@@ -2821,6 +2832,16 @@ export default function ConfirmationApp() {
                 <p className="text-xxs uppercase tracking-widest text-muted-foreground mb-0.5">
                   {hero.label}
                 </p>
+                {hero.usdt && (
+                  <span className="relative mx-auto my-1.5 block size-9" data-testid="usdt-logo">
+                    <img src="/icons/crypto/usdt.png" alt="" className="size-9 rounded-full" />
+                    <img
+                      src={qrNetworkLogo("rgb")}
+                      alt=""
+                      className="absolute -bottom-0.5 -right-0.5 size-4 rounded-full bg-background p-px"
+                    />
+                  </span>
+                )}
                 <p className="text-xl font-bold tracking-tight leading-tight text-foreground">
                   {hero.value}
                 </p>

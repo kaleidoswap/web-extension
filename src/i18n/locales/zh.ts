@@ -1726,6 +1726,22 @@ export const zh: TranslationSchema = {
     expectedContract: "USDT 合约",
     copyContractId: "复制合约 ID",
     firstReceiveNote: "首次接收可接受任何 RGB 资产：请确认收到的是 USDT",
+    onlyUsdt: "此发票仅限 USDT。",
+    btcLater: "之后发送 USDT 需要少量 BTC",
+    btcLaterHint: "接收时不需要。",
+    addBtc: "添加 BTC",
+  },
+  rgbPrepare: {
+    title: "先完成一个小步骤",
+    body: "发送 {{ticker}} 前，你的钱包需要先进行一笔小额比特币交易。你的 {{ticker}} 暂时不会移动。",
+    action: "准备钱包",
+    lowerFee:
+      "预留的比特币不足以支付 {{current}} sat/vB。{{suggested}} sat/vB（约 {{fee}} sats）现在可用，但确认可能需要更长时间。",
+    modalHint: "预留的比特币仍属于你。发送前你会再次查看转账。",
+    setAside: "钱包中预留",
+    available: "可用比特币",
+    done: "你的钱包已就绪",
+    failed: "无法准备钱包",
   },
   receivePrivacy: {
     needsSlots:
@@ -1864,6 +1880,12 @@ export const zh: TranslationSchema = {
     gotIt: "知道了",
     fullChangelog: "完整更新日志",
     releases: {
+      v1_0_5: {
+        usdtContract: "RGB 上的 USDT 使用新的官方合约。",
+        usdtReceive: "即使从未持有过 USDT，也可以从第一张发票开始在 RGB 上接收。",
+        siteRequests: "网站请求会清楚显示 USDT 金额，例如 25 USDT。",
+        oneNotice: "主网提示只在开始时显示一次，不再重复警告。",
+      },
       v1_0_4: {
         paymentTerms: "如果金额或代币与您确认的不一致，Spark 和 Arkade 付款会停止。",
         refunds: "兑换：更多卡住的存款可以退款，包括 Liquid 上的 USDT。",

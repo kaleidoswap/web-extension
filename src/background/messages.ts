@@ -1546,9 +1546,17 @@ export function createBackgroundMessageHandlers(params: {
     }
 
     if (type === "RGB_GET_ASSET_BALANCE") {
-      const { adapter: rgbAdapter } = await getRgbDappAdapter();
+      const { adapter: rgbAdapter, protocol } = await getRgbDappAdapter();
       const assetId = (params.assetId ?? params.asset_id) as string;
-      const balance = await rgbAdapter.getAssetBalance(assetId);
+      const unknownAsset = () =>
+        new ProviderRequestError(`The wallet does not know asset ${assetId}`, "ASSET_NOT_FOUND");
+      let balance: Awaited<ReturnType<typeof rgbAdapter.getAssetBalance>>;
+      try {
+        balance = await rgbAdapter.getAssetBalance(assetId);
+      } catch (err) {
+        if (isUnknownAssetError(err)) throw unknownAsset();
+        throw err;
+      }
       if (typeof balance === "number") return { asset_id: assetId, balance, raw: balance };
       // The same split the wallet shows: receives still in flight are pending,
       // not spendable, even when rgb-lib's `spendable` already counts them.
@@ -1560,6 +1568,19 @@ export function createBackgroundMessageHandlers(params: {
         toCloneSafe(balance) as RgbBalanceLike,
         pendingIncomingAmount(transfers),
       );
+      // The RGB-L1 adapter reports an unknown asset as an empty balance; only the
+      // metadata lookup tells it apart from a known asset with nothing held.
+      const ext = rgbAdapter as Partial<RgbL1DappExtensions>;
+      if (
+        protocol === "RGB_L1" &&
+        assetId !== "BTC" &&
+        onchain + offchain + incoming === 0 &&
+        typeof ext.getRgbAssetMetadataRaw === "function"
+      ) {
+        await ext.getRgbAssetMetadataRaw(assetId).catch((err) => {
+          if (isUnknownAssetError(err)) throw unknownAsset();
+        });
+      }
       return {
         asset_id: assetId,
         balance: onchain + offchain,

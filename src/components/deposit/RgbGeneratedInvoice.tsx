@@ -1,8 +1,10 @@
-import { qrNetworkLogo } from "@/components/shared/qr-network-logo";
+import { UsdtContractNote } from "@/components/rgb/UsdtContractNote";
+import { RgbInvoiceQr } from "@/components/rgb/RgbInvoiceQr";
+import { usdtRgbContractId } from "@/lib/assets/known-assets";
 import { Spinner } from "@/components/shared/spinner";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { cn, CopyIcon, Icon, QrCode, NETWORK_CONFIG } from "kaleido-ui";
+import { cn, CopyIcon, Icon, NETWORK_CONFIG } from "kaleido-ui";
 
 import { formatDuration } from "./duration";
 import { NetworkBadgeWrapper } from "@/components/shared/NetworkBadgeWrapper";
@@ -38,6 +40,7 @@ export interface RgbGeneratedInvoiceProps {
   minConfirmations: number;
   /** True ⇒ blinded receive; false ⇒ witness receive. */
   usePrivacy: boolean;
+  rgbNetwork: string;
   /** Unix seconds the invoice expires at, when the backend reported one. */
   expiresAt: number | null;
   /** Requested lifetime, used as the label when no absolute expiry is known. */
@@ -68,6 +71,7 @@ export function RgbGeneratedInvoice({
   unitLabel,
   minConfirmations,
   usePrivacy,
+  rgbNetwork,
   expiresAt,
   expirySeconds,
   copied,
@@ -77,6 +81,7 @@ export function RgbGeneratedInvoice({
   onRegenerate,
 }: RgbGeneratedInvoiceProps) {
   const { t } = useTranslation();
+  const isUsdt = Boolean(assetId) && assetId === usdtRgbContractId(rgbNetwork);
   const now = useNowSeconds(expiresAt !== null);
   const secondsLeft = expiresAt !== null ? expiresAt - now : null;
   const isExpired = secondsLeft !== null && secondsLeft <= 0;
@@ -94,7 +99,7 @@ export function RgbGeneratedInvoice({
           )}
           style={net.qrGlow}
         >
-          <QrCode value={invoice} size={188} logoSrc={qrNetworkLogo("rgb")} />
+          <RgbInvoiceQr invoice={invoice} assetId={assetId} network={rgbNetwork} />
           {isExpired && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-2xl bg-background/85 backdrop-blur-sm">
               <Icon name="schedule" className="text-icon-2xl text-warning" />
@@ -128,6 +133,8 @@ export function RgbGeneratedInvoice({
         </button>
       </div>
 
+      {isUsdt && <UsdtContractNote contractId={assetId} />}
+
       {/* What the sender's wallet will read out of this invoice. */}
       <div className="space-y-1.5 rounded-xl bg-white/3 p-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -149,7 +156,9 @@ export function RgbGeneratedInvoice({
           value={assetTicker ?? (assetId ? "Specific asset" : "New RGB asset")}
         />
         <SummaryRow label="Amount" value={amount ? `${amount} ${unitLabel}` : "Sender chooses"} />
-        <SummaryRow label="Receive mode" value={usePrivacy ? "Blinded (private)" : "Witness"} />
+        {!isUsdt && (
+          <SummaryRow label="Receive mode" value={usePrivacy ? "Blinded (private)" : "Witness"} />
+        )}
         <SummaryRow
           label="Confirmations"
           value={minConfirmations === 1 ? "1 block" : `${minConfirmations} blocks`}

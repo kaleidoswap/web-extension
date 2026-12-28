@@ -1810,6 +1810,22 @@ export const ja: TranslationSchema = {
     expectedContract: "USDTコントラクト",
     copyContractId: "コントラクトIDをコピー",
     firstReceiveNote: "最初の受取はどのRGBアセットも受け付けます：USDTが届いたか確認してください",
+    onlyUsdt: "このインボイスはUSDT専用です。",
+    btcLater: "後でUSDTを送るには少額のBTCが必要です",
+    btcLaterHint: "受け取りには不要です。",
+    addBtc: "BTCを追加",
+  },
+  rgbPrepare: {
+    title: "まず簡単な準備をします",
+    body: "{{ticker}}を送る前に、ウォレットで少額のビットコイン取引が必要です。{{ticker}}はまだ動きません。",
+    action: "ウォレットを準備",
+    lowerFee:
+      "確保済みのビットコインは{{current}} sat/vBには足りません。{{suggested}} sat/vB（約{{fee}} sats）なら今すぐ送れますが、承認に時間がかかる場合があります。",
+    modalHint: "確保したビットコインはあなたのものです。送信前にもう一度内容を確認します。",
+    setAside: "ウォレット内に確保",
+    available: "利用可能なビットコイン",
+    done: "ウォレットの準備ができました",
+    failed: "ウォレットを準備できませんでした",
   },
   receivePrivacy: {
     needsSlots:
@@ -1958,6 +1974,13 @@ export const ja: TranslationSchema = {
     gotIt: "了解",
     fullChangelog: "変更履歴の全文",
     releases: {
+      v1_0_5: {
+        usdtContract: "RGBのUSDTは新しい公式コントラクトを使用します。",
+        usdtReceive: "USDTを一度も保有したことがなくても、最初のインボイスからRGBで受け取れます。",
+        siteRequests:
+          "サイトからのリクエストに、25 USDTのようにUSDTの金額がわかりやすく表示されます。",
+        oneNotice: "メインネットの注意は最初の一度だけになり、繰り返し表示されません。",
+      },
       v1_0_4: {
         paymentTerms:
           "SparkとArkadeの支払いは、金額やトークンが確認した内容と異なる場合に停止します。",

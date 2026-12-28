@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { BottomSheet } from "@/components/shared/BottomSheet";
 import { RgbReceiveProgress } from "./RgbReceiveProgress";
-import { qrNetworkLogo } from "@/components/shared/qr-network-logo";
+import { RgbInvoiceQr } from "./RgbInvoiceQr";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Icon, QrCode, RgbNetworkIcon } from "kaleido-ui";
+import { Button, Icon, RgbNetworkIcon } from "kaleido-ui";
 import * as api from "@/lib/runtime/background-api-protocol";
 import {
   canShareRgbRequest,
@@ -17,7 +17,9 @@ import {
 import { usePolling } from "@/hooks/use-polling";
 import { useWalletStore } from "@/store/wallet-store";
 import { confirmAction } from "@/lib/confirm-action";
+import { usdtRgbContractId } from "@/lib/assets/known-assets";
 import { RgbAssetIdentity } from "./RgbAssetIdentity";
+import { UsdtContractNote } from "./UsdtContractNote";
 import { explorerTxUrl } from "@/lib/explorer";
 import { rgbReceiveNetworkLabel } from "@/lib/transfers/rgb-receive-progress";
 import type { WalletAccountNetwork } from "@/lib/wallet/networks";
@@ -216,6 +218,8 @@ export function RgbReceiveRequests({
   usePolling(() => refresh(true, true), 10_000, connected);
   const current = view?.requests.find((r) => r.invoice === currentInvoice);
   const request = view?.requests.find((r) => r.recipientId === selected);
+  const isUsdt =
+    Boolean(request?.assetId) && request?.assetId === usdtRgbContractId(view?.network ?? network);
   useEffect(() => {
     if (current && !selected) selectRequest(current.recipientId);
     // Only automatic selection of a newly generated request belongs here.
@@ -537,8 +541,14 @@ export function RgbReceiveRequests({
                   {request.amount === null
                     ? (request.ticker ?? (request.assetId ? "RGB asset" : "New RGB asset"))
                     : `RGB · ${rgbReceiveNetworkLabel(view?.network ?? network)}`}
-                  {" · "}
-                  <span>{request.witness ? t("rgbUx.witnessMode") : t("rgbUx.blindedLabel")}</span>
+                  {!isUsdt && (
+                    <>
+                      {" · "}
+                      <span>
+                        {request.witness ? t("rgbUx.witnessMode") : t("rgbUx.blindedLabel")}
+                      </span>
+                    </>
+                  )}
                 </p>
                 <h2
                   ref={heading}
@@ -602,10 +612,10 @@ export function RgbReceiveRequests({
                         data-testid="rgb-request-qr"
                         className="w-fit max-w-full rounded-2xl bg-white p-4 [&_svg]:max-w-full"
                       >
-                        <QrCode
-                          value={request.invoice!}
-                          size={188}
-                          logoSrc={qrNetworkLogo("rgb")}
+                        <RgbInvoiceQr
+                          invoice={request.invoice!}
+                          assetId={request.assetId}
+                          network={view?.network ?? network}
                         />
                       </div>
                     ) : operationExpired ? (
@@ -691,7 +701,8 @@ export function RgbReceiveRequests({
                       <span className="block truncate">{request.invoice}</span>
                     </button>
                   )}
-                  {request.witness && (
+                  {isUsdt && request.assetId && <UsdtContractNote contractId={request.assetId} />}
+                  {request.witness && !isUsdt && (
                     <p
                       role="note"
                       data-testid="rgb-request-witness-note"

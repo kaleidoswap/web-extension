@@ -3,7 +3,7 @@
  * One block per finding so a future refactor that reopens a hole fails loudly.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearStorage, seedStorage } from "./setup";
+import { clearStorage, mockStorageSet, seedStorage } from "./setup";
 import { STORAGE_KEYS } from "@/lib/runtime/storage-keys";
 
 afterEach(() => {
@@ -329,5 +329,39 @@ describe("L7: unlock throttle is persisted", () => {
     const mod = await import("@/background/session");
     for (let i = 0; i < 4; i++) mod.recordUnlockFailure();
     expect(mod.getUnlockBackoffRemainingMs()).toBe(0);
+  });
+
+  it("keeps a failure whose write has not landed when it reloads", async () => {
+    const mod = await import("@/background/session");
+    for (let i = 0; i < 5; i++) mod.recordUnlockFailure();
+    await mod.hydrateUnlockThrottle();
+    expect(mod.getUnlockBackoffRemainingMs()).toBe(0);
+
+    let land!: () => void;
+    mockStorageSet.mockImplementationOnce(
+      (items: Record<string, unknown>) =>
+        new Promise<void>((resolve) => {
+          land = () => {
+            seedStorage(items);
+            resolve();
+          };
+        }),
+    );
+    mod.recordUnlockFailure();
+    const reload = mod.hydrateUnlockThrottle();
+    land();
+    await reload;
+    expect(mod.getUnlockBackoffRemainingMs()).toBeGreaterThan(0);
+  });
+
+  it("keeps a failure whose write failed when it reloads", async () => {
+    const mod = await import("@/background/session");
+    for (let i = 0; i < 5; i++) mod.recordUnlockFailure();
+    await mod.hydrateUnlockThrottle();
+
+    mockStorageSet.mockImplementationOnce(() => Promise.reject(new Error("storage full")));
+    mod.recordUnlockFailure();
+    await mod.hydrateUnlockThrottle();
+    expect(mod.getUnlockBackoffRemainingMs()).toBeGreaterThan(0);
   });
 });

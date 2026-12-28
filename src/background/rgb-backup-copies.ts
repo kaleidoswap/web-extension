@@ -8,6 +8,7 @@ import {
   snapshotOperation,
 } from "@/background/rgb-local-copies";
 import { log } from "@/lib/log";
+import { isUnusedBundledAsset } from "@/protocols/rgb-l1/bundled-contracts";
 import { deriveVssSigningKey } from "@/lib/wallet/vss-key";
 import {
   readRgbBackupHistory,
@@ -43,9 +44,13 @@ export function clearRgbCopyContext(): void {
 const COPY_FAILED_MESSAGE =
   "The current RGB data could not be copied first, so nothing was changed. Free some disk space and try again.";
 
-/** RGB assets in an adapter asset list; the RGB-L1 adapter lists BTC first. */
-export function countRgbAssets(assets: ReadonlyArray<{ id: string }>): number {
-  return assets.filter((asset) => asset.id !== "BTC").length;
+/**
+ * RGB assets in an adapter asset list; the RGB-L1 adapter lists BTC first. An
+ * imported contract with nothing held does not count: a wallet with only that
+ * must not replace a cloud backup that may hold assets.
+ */
+export function countRgbAssets(assets: ReadonlyArray<{ id: string; balance?: unknown }>): number {
+  return assets.filter((asset) => asset.id !== "BTC" && !isUnusedBundledAsset(asset)).length;
 }
 
 export async function summarizeRgbState(adapter: RgbStateReader): Promise<RgbStateSummary> {

@@ -53,40 +53,49 @@ afterEach(() => {
 
 const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`);
 
-describe("mainnet USDT recommended amount", () => {
-  const generate = (el: HTMLElement) => q(el, "rgb-receive-generate") as HTMLButtonElement | null;
+describe("USDT receive", () => {
+  const SIGNET_USDT = "rgb:aLvfTddr-1JFgHMk-eWhCKg4-c3bKHdR-sXDrcGu-umKmTBw";
+  const click = (el: HTMLElement, id: string) =>
+    act(() => (q(el, id) as HTMLButtonElement).click());
 
-  it("warns above the recommended amount but still lets the user receive", () => {
-    const el = render({ amount: "150", amountCap: { held: 0, remaining: 100 } });
-    expect(q(el, "rgb-receive-usdt-cap")?.textContent).toContain("more than the 100 USDT left");
-    expect(generate(el)?.disabled).toBe(false);
+  it("names the contract and lets the user set an amount on a first receive", () => {
+    const el = render({ assetId: SIGNET_USDT, assetPrecision: 6 });
+    expect(q(el, "usdt-contract-note")?.textContent).toContain("rgb:aLvfTddr");
+    expect(q(el, "rgb-receive-asset-note")).toBeNull();
+    click(el, "rgb-receive-fixed-amount");
+    expect(q(el, "rgb-receive-amount")).not.toBeNull();
   });
 
-  it("warns when the wallet already holds the recommended amount, without blocking", () => {
-    const el = render({ amount: "10", amountCap: { held: 120, remaining: 0 } });
-    expect(q(el, "rgb-receive-usdt-cap")?.textContent).toContain("already holds 100 USDT or more");
-    expect(generate(el)?.disabled).toBe(false);
+  it("keeps the receive mode under Advanced", () => {
+    const el = render({ assetId: SIGNET_USDT });
+    expect(q(el, "rgb-receive-mode-blinded")).toBeNull();
+    click(el, "rgb-receive-advanced-toggle");
+    expect(q(el, "rgb-receive-mode-blinded")).not.toBeNull();
   });
 
-  it("only advises within the recommended amount", () => {
-    const el = render({ amount: "50", amountCap: { held: 0, remaining: 100 } });
-    expect(q(el, "rgb-receive-usdt-cap")?.textContent).toContain("We recommend at most 100 USDT");
-  });
-});
-
-describe("first USDT receive", () => {
-  const SIGNET_USDT = "rgb:uVMNCuVU-U00Y_wv-6~7ZbW7-tEuUMcE-pB0wDzC-nt7Qsdc";
-
-  it("shows the expected USDT contract and the Tether logo, not the generic RGB one", () => {
-    const el = render({ assetId: "", expectedAssetId: SIGNET_USDT });
-    expect(q(el, "rgb-receive-expected-asset")?.textContent).toContain(SIGNET_USDT);
-    // The generic RGB logo appears once, as the network badge, not as the asset logo.
-    expect(el.innerHTML.split("rgb-protocol.webp").length - 1).toBe(1);
+  it("offers BTC for later without blocking the receive", () => {
+    const onAddBtc = vi.fn();
+    const el = render({ assetId: SIGNET_USDT, blindedNeedsBtc: true, onAddBtc });
+    expect((q(el, "rgb-receive-generate") as HTMLButtonElement).disabled).toBe(false);
+    click(el, "rgb-receive-add-btc");
+    expect(onAddBtc).toHaveBeenCalledOnce();
   });
 
-  it("shows no contract once a specific asset is chosen", () => {
-    const el = render({ expectedAssetId: SIGNET_USDT });
-    expect(q(el, "rgb-receive-expected-asset")).toBeNull();
+  it("shows no amount warning on mainnet", () => {
+    const el = render({
+      rgbNetwork: "mainnet",
+      assetId: "rgb:k5Xrr3uw-jJ38RVZ-dDWbmiW-4qBqh9i-uUR4V7X-R_yHB58",
+      amount: "150",
+    });
+    expect(el.textContent).not.toContain("100 USDT");
+    expect((q(el, "rgb-receive-generate") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("treats another contract as any RGB asset, whatever its ticker", () => {
+    const el = render({ assetId: "rgb:other", blindedNeedsBtc: true });
+    expect(q(el, "usdt-contract-note")).toBeNull();
+    expect(q(el, "rgb-receive-usdt-btc-later")).toBeNull();
+    expect(q(el, "rgb-receive-mode-blinded")).not.toBeNull();
   });
 });
 

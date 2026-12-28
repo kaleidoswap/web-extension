@@ -1790,6 +1790,22 @@ export const ko: TranslationSchema = {
     expectedContract: "USDT 컨트랙트",
     copyContractId: "컨트랙트 ID 복사",
     firstReceiveNote: "첫 수신은 모든 RGB 자산을 받습니다: USDT가 도착했는지 확인하세요",
+    onlyUsdt: "이 인보이스는 USDT 전용입니다.",
+    btcLater: "나중에 USDT를 보내려면 약간의 BTC가 필요합니다",
+    btcLaterHint: "받을 때는 필요하지 않습니다.",
+    addBtc: "BTC 추가",
+  },
+  rgbPrepare: {
+    title: "먼저 간단한 준비가 필요합니다",
+    body: "{{ticker}}를 보내려면 먼저 지갑에서 소액의 비트코인 거래가 필요합니다. {{ticker}}는 아직 이동하지 않습니다.",
+    action: "지갑 준비",
+    lowerFee:
+      "확보된 비트코인이 {{current}} sat/vB에는 부족합니다. {{suggested}} sat/vB(약 {{fee}} sats)는 지금 가능하지만 확인이 더 오래 걸릴 수 있습니다.",
+    modalHint: "확보한 비트코인은 계속 내 소유입니다. 보내기 전에 전송을 다시 검토합니다.",
+    setAside: "지갑에 확보",
+    available: "사용 가능한 비트코인",
+    done: "지갑이 준비되었습니다",
+    failed: "지갑을 준비하지 못했습니다",
   },
   receivePrivacy: {
     needsSlots:
@@ -1934,6 +1950,12 @@ export const ko: TranslationSchema = {
     gotIt: "확인",
     fullChangelog: "전체 변경 내역",
     releases: {
+      v1_0_5: {
+        usdtContract: "RGB의 USDT가 새로운 공식 컨트랙트를 사용합니다.",
+        usdtReceive: "USDT를 보유한 적이 없어도 첫 인보이스부터 RGB로 받을 수 있습니다.",
+        siteRequests: "사이트 요청에 25 USDT처럼 USDT 금액이 명확하게 표시됩니다.",
+        oneNotice: "메인넷 안내는 처음 한 번만 표시되고 반복되지 않습니다.",
+      },
       v1_0_4: {
         paymentTerms: "Spark 및 Arkade 결제는 금액이나 토큰이 확인한 내용과 다르면 중단됩니다.",
         refunds: "스왑: Liquid의 USDT를 포함해 더 많은 묶인 입금을 환불받을 수 있습니다.",

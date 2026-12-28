@@ -1727,17 +1727,12 @@ function WithdrawInner() {
             setReviewCreateUtxoSize(undefined);
             setRgbPreviewNonce((n) => n + 1);
             toast({
-              title: "UTXOs created",
+              title: t("rgbPrepare.done"),
               description: "Review the transfer and confirm to send.",
             });
           }}
           initialNumUtxos={reviewCreateUtxoSize ? 1 : undefined}
           initialUtxoSize={reviewCreateUtxoSize}
-          errorMessage={
-            reviewCreateUtxoSize
-              ? `Create a ${reviewCreateUtxoSize.toLocaleString()} sat colorable UTXO to cover the network fee for this RGB send.`
-              : "This RGB transfer needs a spare colorable UTXO to hold the change. Create one to continue."
-          }
           purpose="send"
         />
       </>

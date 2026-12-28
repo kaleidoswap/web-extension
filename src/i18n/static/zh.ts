@@ -266,7 +266,6 @@ export const zh: Record<StaticKey, string> = {
   "RLN config cleared": "RLN 配置已清除",
   Connect: "连接",
   Disconnect: "断开连接",
-  "Create Colorable UTXOs": "创建可染色 UTXO",
   "Advanced settings": "高级设置",
   Decrease: "减少",
   Increase: "增加",
@@ -618,8 +617,8 @@ export const zh: Record<StaticKey, string> = {
   "This transfer may already have been sent. Don't try again — check Activity first, and export diagnostics if you need support.":
     "此转账可能已经发送。请勿重试——请先查看活动记录，如需支持请导出诊断信息。",
   "Transfer failed": "转账失败",
-  "This RGB transfer needs a spare colorable UTXO to hold the change. Create one to continue.":
-    "此 RGB 转账需要一个空闲的可着色 UTXO 来存放找零。请创建一个以继续。",
+  "Your wallet needs a small Bitcoin transaction before it can send this asset. Review the transfer again to prepare it.":
+    "发送此资产前，你的钱包需要先进行一笔小额比特币交易。请重新查看转账以完成准备。",
   "Not enough of this asset is available to spend yet. Wait for pending transfers to settle, then try again.":
     "该资产的可用余额尚且不足。请等待待处理的转账结算后再试。",
   "Not enough bitcoin to cover this amount and the network fee.":
@@ -754,7 +753,6 @@ export const zh: Record<StaticKey, string> = {
   "Restore failed": "恢复失败",
   "Could not restore from the backup server. You can retry later in Settings → RGB → Backup.":
     "无法从备份服务器恢复。你可以稍后在 设置 → RGB → 备份 中重试。",
-  "UTXOs created": "UTXO 已创建",
   "Colorable UTXOs are ready.": "可着色 UTXO 已就绪。",
   "Failed to connect. Please check your node URL and token.": "连接失败。请检查节点 URL 和令牌。",
   "Could not reach the node. Check that it is running, CORS is enabled, and the URL is reachable from the browser extension.":
@@ -1851,8 +1849,8 @@ export const zh: Record<StaticKey, string> = {
   "to other chains": "转到其他链",
   "Your Bitcoin, Lightning, RGB, Liquid, Spark and Arkade accounts can hold real funds on mainnet.":
     "你的 Bitcoin、Lightning、RGB、Liquid、Spark 和 Arkade 账户可在主网上持有真实资金。",
-  "Bugs can lose money, and Bitcoin transactions cannot be reversed. Only load amounts you can afford to lose.":
-    "漏洞可能导致资金损失，且 Bitcoin 交易无法撤销。只存入你能承受损失的金额。",
+  "Bugs can lose money, and Bitcoin transactions cannot be reversed. Only load amounts you can afford to lose. Back up RGB too: the recovery phrase alone cannot restore its assets.":
+    "漏洞可能导致资金损失，且 Bitcoin 交易无法撤销。只存入你能承受损失的金额。请同时备份 RGB：仅凭助记词无法恢复其资产。",
   Refunded: "已退款",
   "From Account": "付款账户",
   "Route Method": "路由方式",
@@ -1962,21 +1960,8 @@ export const zh: Record<StaticKey, string> = {
   "Waiting for broadcast": "等待广播",
   "Waiting for confirmations": "等待确认",
   "Waiting for the sender": "等待发送方",
-  "Turn on RGB mainnet?": "开启 RGB 主网？",
-  "RGB on mainnet is a reckless mode. RGB assets live only in this wallet's own data: if it is lost and not backed up, the assets are gone, and the recovery phrase alone cannot bring them back. Bugs can lose real funds. You alone are responsible for the funds and their backups. During the beta we recommend holding at most 100 USDT per wallet, of the official USDT contract only. The wallet warns you above that, but it cannot stop a sender from paying more.":
-    "主网上的 RGB 是高风险模式（reckless）。RGB 资产只存在于此钱包自身的数据中：若数据丢失且未备份，资产将随之丢失，仅凭助记词无法找回。程序错误可能导致真实资金损失。您需独自对资金及其备份负责。 测试版期间，我们建议每个钱包最多持有 100 USDT，且仅限官方 USDT 合约。超过该数额时钱包会发出警告，但无法阻止发送方发送更多。",
-  "I accept the risks": "我接受风险",
-  "Mainnet · reckless mode": "主网 · 高风险模式",
-  "You are solely responsible for these funds and their backups. RGB assets are lost with this wallet's data unless it is backed up: turn on the RGB backup.":
-    "您需独自对这些资金及其备份负责。若未备份，RGB 资产会随此钱包的数据一同丢失：请开启 RGB 备份。",
-  "We recommend at most 100 USDT per wallet during the beta. The wallet warns above that but cannot block a sender. Official USDT contract:":
-    "测试版期间，我们建议每个钱包最多 100 USDT。超过时钱包会警告，但无法阻止发送方。官方 USDT 合约：",
-  "This wallet holds more than the 100 USDT we recommend on mainnet during the beta. Consider moving the rest to another wallet.":
-    "该钱包持有的 USDT 超过测试版期间主网建议的 100 USDT。请考虑将其余部分转移到另一个钱包。",
   "Test network: its coins and assets have no value.": "测试网络：其中的币和资产没有价值。",
   "Test USDT on this network:": "此网络上的测试 USDT：",
-  "This wallet already holds 100 USDT or more, the most we recommend on mainnet during the beta. You can still receive, at your own risk.":
-    "该钱包已持有 100 USDT 或更多，这是测试版期间主网的建议上限。你仍可接收，风险自负。",
   "Invoice for any RGB asset in one tap": "一键生成任意 RGB 资产的发票",
   Stablecoins: "稳定币",
   "Dollars on Bitcoin": "比特币上的美元",

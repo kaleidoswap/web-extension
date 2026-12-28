@@ -248,11 +248,6 @@ export const STORAGE_KEYS = {
   // group reports from the same beta tester.
   CRASH_REPORTING_PREF: "crashReportingPref",
 
-  // When the user accepted the risks of RGB on mainnet ("reckless mode").
-  // Absent ⇒ never accepted: the RGB account can't be switched to mainnet from
-  // the UI and the wallet doesn't open BFA assets (USDT) there.
-  RGB_L1_MAINNET_ACK: "rgbL1MainnetAck",
-
   // When the test faucet last funded this wallet (ms). Once set, the
   // dashboard no longer shows its test funds card; a wallet reset clears it.
   TEST_FUNDS_LAST_DRIP: "test_funds_last_drip",

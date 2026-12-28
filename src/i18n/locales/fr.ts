@@ -1842,6 +1842,23 @@ export const fr: TranslationSchema = {
     copyContractId: "Copier l'ID du contrat",
     firstReceiveNote:
       "Une première réception accepte tout actif RGB : vérifiez que des USDT arrivent",
+    onlyUsdt: "Cette facture est réservée à l'USDT.",
+    btcLater: "Il vous faudra un peu de BTC pour envoyer des USDT plus tard",
+    btcLaterHint: "Ce n'est pas nécessaire pour recevoir.",
+    addBtc: "Ajouter des BTC",
+  },
+  rgbPrepare: {
+    title: "Une étape rapide d'abord",
+    body: "Votre portefeuille a besoin d'une petite transaction Bitcoin avant de pouvoir envoyer {{ticker}}. Vos {{ticker}} ne bougent pas encore.",
+    action: "Préparer le portefeuille",
+    lowerFee:
+      "Le Bitcoin mis de côté ne suffit pas pour {{current}} sat/vB. {{suggested}} sat/vB (~{{fee}} sats) fonctionne maintenant, mais la confirmation peut prendre plus de temps.",
+    modalHint:
+      "Le Bitcoin mis de côté reste à vous. Vous vérifierez à nouveau le transfert avant l'envoi.",
+    setAside: "Mis de côté dans votre portefeuille",
+    available: "Bitcoin disponible",
+    done: "Votre portefeuille est prêt",
+    failed: "Impossible de préparer le portefeuille",
   },
   receivePrivacy: {
     needsSlots:
@@ -1989,6 +2006,14 @@ export const fr: TranslationSchema = {
     gotIt: "Compris",
     fullChangelog: "Journal des modifications complet",
     releases: {
+      v1_0_5: {
+        usdtContract: "L'USDT sur RGB utilise le nouveau contrat officiel.",
+        usdtReceive:
+          "Recevez des USDT sur RGB dès la première facture, même si vous n'en avez jamais eu.",
+        siteRequests:
+          "Les demandes des sites affichent clairement les montants en USDT, par exemple 25 USDT.",
+        oneNotice: "Un seul avis mainnet au départ, au lieu d'avertissements répétés.",
+      },
       v1_0_4: {
         paymentTerms:
           "Les paiements Spark et Arkade s'arrêtent si le montant ou le jeton diffère de ce que vous avez confirmé.",

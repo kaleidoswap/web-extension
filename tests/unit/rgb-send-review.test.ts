@@ -72,6 +72,25 @@ it("disables confirmation and offers a lower fee rate when dry run detects a fee
   );
   expect(html).toContain('data-testid="rgb-send-shortfall"');
   expect(html).toContain("Use 3 sat/vB");
-  expect(html).toContain("confirmation may take longer");
+  expect(html).toContain("rgbPrepare.lowerFee");
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="rgb-sign-and-send"/);
+});
+it("asks to prepare the wallet in plain words when the send needs a slot", () => {
+  const html = renderToStaticMarkup(
+    createElement(RgbSendReview, {
+      ...props,
+      decodedRgbInvoice: {},
+      shortfall: {
+        kind: "needs-slot",
+        currentFeeRate: 1,
+        colorableSats: 0,
+        estimatedRequiredSats: 1000,
+      },
+      onCreateUtxo: vi.fn(),
+    }),
+  );
+  expect(html).toContain("rgbPrepare.title");
+  expect(html).toContain('data-testid="rgb-shortfall-prepare"');
+  expect(html).not.toMatch(/colorable|RGB slot/i);
   expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="rgb-sign-and-send"/);
 });

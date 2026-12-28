@@ -358,7 +358,8 @@ export async function saveActiveProtocol(protocol: ProtocolType): Promise<void> 
   await chrome.storage.local.set({ activeProtocol: protocol });
 }
 
-async function connectProtocolWithStorageInternal(params: {
+/** For callers already inside the connection queue; others use connectProtocolWithStorage. */
+export async function connectProtocolWithStorageInternal(params: {
   protocolManager: ProtocolManager;
   protocol: ProtocolType;
   config: Record<string, unknown>;

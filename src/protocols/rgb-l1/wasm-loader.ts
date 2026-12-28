@@ -19,6 +19,7 @@ import {
   rgbRefreshFailureDetails,
   type RgbL1DappExtensions,
 } from "./dapp-extensions";
+import { ensureBundledContract, type ContractWallet } from "./bundled-contracts";
 import { raiseRgbIndexerTimeout } from "./indexer-timeout";
 import { holdRgbForPreviousData, rgbLibNetworkName } from "./previous-data-hold";
 
@@ -205,6 +206,7 @@ export async function loadRgbL1WasmAdapter(): Promise<IProtocolAdapter> {
   };
 
   attachDappExtensions(adapter);
+  importContractsForInvoices(adapter);
   holdRgbForPreviousData(adapter, ({ network, mnemonic }) => {
     const rgbNetwork = network ? rgbLibNetworkName(network) : null;
     if (!rgbNetwork || !mnemonic || !rgbWasmModule?.restoreKeys) {
@@ -267,6 +269,20 @@ export async function loadRgbL1WasmAdapter(): Promise<IProtocolAdapter> {
   }
 
   return adapter as IProtocolAdapter;
+}
+
+/** An invoice naming an asset the wallet ships the contract of imports it first. */
+export function importContractsForInvoices(adapter: object): void {
+  const target = adapter as {
+    account?: ContractWallet | null;
+    createRgbInvoice?: (params: Record<string, unknown>) => Promise<unknown>;
+  };
+  const create = target.createRgbInvoice?.bind(adapter);
+  if (!create) return;
+  target.createRgbInvoice = async (params) => {
+    await ensureBundledContract(target.account, params?.assetId);
+    return create(params);
+  };
 }
 
 /** How many vanilla addresses before the last used one a fast sync checks (the engine's value). */

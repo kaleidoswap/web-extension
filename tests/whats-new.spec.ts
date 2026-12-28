@@ -8,7 +8,7 @@ test("shows the release notes once after an update", async ({ context, extension
 
   const sheet = page.getByTestId("whats-new-sheet");
   await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText("Version 1.0.4");
+  await expect(sheet).toContainText("Version 1.0.5");
   await page.setViewportSize({ width: 400, height: 600 });
   await page.screenshot({ path: test.info().outputPath("whats-new.png") });
   await sheet.getByRole("button", { name: "Got it" }).click();
@@ -36,5 +36,5 @@ test("About shows the notes again", async ({ context, extensionId }) => {
   await page.getByRole("button", { name: "Settings" }).last().click();
   await page.getByText("About", { exact: true }).click();
   await page.getByRole("button", { name: /What's new/ }).click();
-  await expect(page.getByTestId("whats-new-sheet")).toContainText("Version 1.0.4");
+  await expect(page.getByTestId("whats-new-sheet")).toContainText("Version 1.0.5");
 });

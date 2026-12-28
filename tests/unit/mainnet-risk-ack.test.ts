@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { storedMainnetRiskAck } from "@/store/slices/preferences.slice";
+import { storedMainnetRiskAck } from "@/lib/wallet/mainnet-risk";
 
 describe("stored mainnet risk acknowledgement", () => {
   it("keeps an explicit acknowledgement", () => {

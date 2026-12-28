@@ -1,6 +1,6 @@
 import { getDefaultRgbL1EvmChains, type RgbL1EvmChain } from "@/lib/config";
 import { hasOriginPermission } from "@/lib/runtime/host-permissions";
-import { readRgbMainnetAck } from "@/lib/wallet/rgb-mainnet";
+import { readMainnetRiskAck } from "@/lib/wallet/mainnet-risk";
 
 type RgbL1Net = Parameters<typeof getDefaultRgbL1EvmChains>[0];
 
@@ -27,11 +27,11 @@ export async function resolveRgbL1EvmChains(
 /**
  * The BFA part of an RGB-L1 connect: its EVM chains, and on mainnet whether
  * BFA assets (UTEXO's USDT) may be opened at all, which only the user's
- * acceptance of the mainnet risks allows.
+ * acceptance of the wallet's mainnet notice allows.
  */
 export async function resolveRgbL1BfaOptions(
   network: RgbL1Net,
-  mainnetAck: () => Promise<number | null> = readRgbMainnetAck,
+  mainnetAck: () => Promise<number | null> = readMainnetRiskAck,
 ): Promise<{ evmChains: Record<string, RgbL1EvmChain>; allowBfaOnMainnet: boolean }> {
   return {
     evmChains: await resolveRgbL1EvmChains(network),

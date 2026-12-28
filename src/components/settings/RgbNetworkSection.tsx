@@ -2,14 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Icon, Input, Label, cn, useToast } from "kaleido-ui";
 import { usdtRgbContractId } from "@/lib/assets/known-assets";
 import { getDefaultRgbL1Indexer, getDefaultRgbL1Proxy, isLegacyRgbL1Proxy } from "@/lib/config";
-import { confirmAction } from "@/lib/confirm-action";
 import { ensureOriginsPermission } from "@/lib/runtime/host-permissions";
-import {
-  acceptRgbMainnetRisk,
-  readRgbMainnetAck,
-  RGB_MAINNET_RISK_TEXT,
-  RGB_MAINNET_RISK_TITLE,
-} from "@/lib/wallet/rgb-mainnet";
 import { isRgbL1InconsistentError } from "@/lib/wallet/rgb-l1-inconsistency";
 import {
   getAccountNetworkLabel,
@@ -111,15 +104,6 @@ export function RgbNetworkSection() {
         variant: "destructive",
       });
       return;
-    }
-
-    if (draft === "mainnet" && (await readRgbMainnetAck()) === null) {
-      const accepted = await confirmAction(RGB_MAINNET_RISK_TEXT, {
-        title: RGB_MAINNET_RISK_TITLE,
-        confirmLabel: "I accept the risks",
-      });
-      if (!accepted) return;
-      await acceptRgbMainnetRisk();
     }
 
     try {
@@ -339,32 +323,22 @@ export function RgbNetworkSection() {
   );
 }
 
-/** What the chosen network means for the user's funds. */
+/** The chosen network's USDT contract, and whether its coins have value. */
 export function RgbNetworkRules({ network }: { network: WalletAccountNetwork }) {
   const usdtId = usdtRgbContractId(network);
-  if (network === "mainnet") {
-    return (
-      <div
-        role="note"
-        data-testid="rgb-mainnet-rules"
-        className="space-y-1.5 rounded-xl border border-warning/20 bg-warning/[0.08] px-2.5 py-2 text-xxs leading-relaxed text-warning"
-      >
-        <p className="font-semibold">Mainnet · reckless mode</p>
-        <p>
-          You are solely responsible for these funds and their backups. RGB assets are lost with
-          this wallet's data unless it is backed up: turn on the RGB backup.
-        </p>
-        {usdtId && <UsdtContractRow id={usdtId} label="Official USDT contract" />}
-      </div>
-    );
-  }
+  const mainnet = network === "mainnet";
   return (
     <div
       role="note"
       className="space-y-1.5 rounded-xl bg-background/45 px-2.5 py-2 text-xxs text-muted-foreground"
     >
-      <p>Test network: its coins and assets have no value.</p>
-      {usdtId && <UsdtContractRow id={usdtId} label="Test USDT contract" />}
+      {!mainnet && <p>Test network: its coins and assets have no value.</p>}
+      {usdtId && (
+        <UsdtContractRow
+          id={usdtId}
+          label={mainnet ? "Official USDT contract" : "Test USDT contract"}
+        />
+      )}
     </div>
   );
 }

@@ -1822,6 +1822,23 @@ export const es: TranslationSchema = {
     expectedContract: "Contrato USDT",
     copyContractId: "Copiar ID del contrato",
     firstReceiveNote: "La primera recepción acepta cualquier activo RGB: comprueba que llegue USDT",
+    onlyUsdt: "Esta factura es solo para USDT.",
+    btcLater: "Necesitarás algo de BTC para enviar USDT más adelante",
+    btcLaterHint: "Para recibir no hace falta.",
+    addBtc: "Añadir BTC",
+  },
+  rgbPrepare: {
+    title: "Primero, un paso rápido",
+    body: "Tu billetera necesita una pequeña transacción de Bitcoin antes de poder enviar {{ticker}}. Tus {{ticker}} todavía no se mueven.",
+    action: "Preparar billetera",
+    lowerFee:
+      "El Bitcoin reservado no alcanza para {{current}} sat/vB. Con {{suggested}} sat/vB (~{{fee}} sats) funciona ahora, pero la confirmación puede tardar más.",
+    modalHint:
+      "El Bitcoin reservado sigue siendo tuyo. Revisarás la transferencia de nuevo antes de enviarla.",
+    setAside: "Reservado en tu billetera",
+    available: "Bitcoin disponible",
+    done: "Tu billetera está lista",
+    failed: "No se pudo preparar la billetera",
   },
   receivePrivacy: {
     needsSlots:
@@ -1969,6 +1986,13 @@ export const es: TranslationSchema = {
     gotIt: "Entendido",
     fullChangelog: "Registro de cambios completo",
     releases: {
+      v1_0_5: {
+        usdtContract: "USDT en RGB usa el nuevo contrato oficial.",
+        usdtReceive: "Recibe USDT en RGB desde la primera factura, aunque nunca hayas tenido.",
+        siteRequests:
+          "Las solicitudes de los sitios muestran los importes en USDT con claridad, por ejemplo 25 USDT.",
+        oneNotice: "Un solo aviso de mainnet al principio, en lugar de avisos repetidos.",
+      },
       v1_0_4: {
         paymentTerms:
           "Los pagos de Spark y Arkade se detienen si el importe o el token no es el que confirmaste.",

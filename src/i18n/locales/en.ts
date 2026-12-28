@@ -1784,6 +1784,23 @@ export const en = {
     expectedContract: "USDT contract",
     copyContractId: "Copy contract ID",
     firstReceiveNote: "A first receive accepts any RGB asset: check that USDT arrives",
+    onlyUsdt: "This invoice is for USDT only.",
+    btcLater: "You'll need some BTC to send USDT later",
+    btcLaterHint: "Receiving works without it.",
+    addBtc: "Add BTC",
+  },
+  rgbPrepare: {
+    title: "One quick step first",
+    body: "Your wallet needs a small Bitcoin transaction before it can send {{ticker}}. Your {{ticker}} doesn't move yet.",
+    action: "Prepare wallet",
+    lowerFee:
+      "There isn't enough Bitcoin set aside for {{current}} sat/vB. {{suggested}} sat/vB (~{{fee}} sats) works now, but confirmation may take longer.",
+    modalHint:
+      "The Bitcoin you set aside stays yours. You'll review the transfer again before it is sent.",
+    setAside: "Set aside in your wallet",
+    available: "Available Bitcoin",
+    done: "Your wallet is ready",
+    failed: "Couldn't prepare your wallet",
   },
   receivePrivacy: {
     needsSlots:
@@ -1931,6 +1948,12 @@ export const en = {
     gotIt: "Got it",
     fullChangelog: "Full changelog",
     releases: {
+      v1_0_5: {
+        usdtContract: "USDT on RGB uses the new official contract.",
+        usdtReceive: "Receive USDT on RGB from your first invoice, even if you never held any.",
+        siteRequests: "Requests from websites show USDT amounts clearly, such as 25 USDT.",
+        oneNotice: "One mainnet notice at the start, instead of repeated warnings.",
+      },
       v1_0_4: {
         paymentTerms:
           "Spark and Arkade payments stop if the amount or token differs from what you confirmed.",

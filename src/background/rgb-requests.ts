@@ -1,3 +1,4 @@
+import { getKnownAsset } from "@/lib/assets/known-assets";
 import { receivedFungibleAmount } from "@/lib/transfers/rgb-receive-progress";
 import { readRgbReceiveConfirmations } from "./rgb-receive-confirmations";
 import type { IProtocolAdapter } from "@/protocols/base/IProtocolAdapter";
@@ -272,7 +273,8 @@ export async function listRgbRequests(
   for (const request of registry.requests) {
     const asset = assets.find((a) => a.id === request.assetId);
     if (asset) {
-      request.ticker = asset.ticker;
+      // The contract calls it "USDTBitcoin"; every other screen says USDT.
+      request.ticker = getKnownAsset("RGB_L1", scope.network, asset.id)?.ticker ?? asset.ticker;
       request.precision = asset.precision;
       request.icon = asset.icon;
     }

@@ -87,12 +87,15 @@ export function providerRequestErrorCode(error: unknown): ProviderRequestErrorCo
 
 /**
  * rgb-lib refuses an asset it has never seen with "Asset with id <id> not
- * found"; wallet-engine raises `NO_ASSET` for the same case.
+ * found"; wallet-engine raises `NO_ASSET` for the same case, and RLN answers
+ * "Unknown RGB contract ID".
  */
 export function isUnknownAssetError(error: unknown): boolean {
   if ((error as { code?: unknown } | null)?.code === "NO_ASSET") return true;
   const message = error instanceof Error ? error.message : String(error);
-  return /asset with id .* not found|unknown asset|AssetNotFound/i.test(message);
+  return /asset with id .* not found|unknown asset|unknown rgb contract id|AssetNotFound/i.test(
+    message,
+  );
 }
 
 /**

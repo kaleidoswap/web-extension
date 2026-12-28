@@ -191,7 +191,9 @@ export function CreateRgbUtxosModal({
       setOutputsCreated(false);
       onClose();
     } catch (err) {
-      setSubmitError(translateError(err, "Failed to create UTXOs"));
+      setSubmitError(
+        translateError(err, purpose === "send" ? t("rgbPrepare.failed") : "Failed to create UTXOs"),
+      );
     } finally {
       inFlight.current = false;
       setIsCreating(false);
@@ -219,7 +221,7 @@ export function CreateRgbUtxosModal({
             ? "Prepare and generate invoice"
             : purpose === "manage"
               ? t("rgbUx.manageModalTitle")
-              : "Create Colorable UTXOs"}
+              : t("rgbPrepare.title")}
         </p>
 
         {/* Caller-supplied error */}
@@ -231,10 +233,7 @@ export function CreateRgbUtxosModal({
 
         {/* Info banner */}
         {purpose === "send" ? (
-          <p className="px-1 text-xxs leading-snug text-white/85">
-            This sends an on-chain transaction to your own wallet. You will review the transfer
-            again before it is sent.
-          </p>
+          <p className="px-1 text-xxs leading-snug text-white/85">{t("rgbPrepare.modalHint")}</p>
         ) : purpose === "manage" ? (
           <p className="px-1 text-xxs leading-snug text-white/85">{t("rgbUx.manageModalHint")}</p>
         ) : (
@@ -245,40 +244,43 @@ export function CreateRgbUtxosModal({
         )}
 
         {/* Quick presets */}
-        <div className="grid grid-cols-3 gap-1.5" data-testid="rgb-utxo-presets">
-          {SLOT_PRESETS.map((preset) => {
-            const active = numUtxos === preset.num && utxoSize === preset.size;
-            const presetFee =
-              vanillaInputCount === null
-                ? 0
-                : estimateCreateUtxosFeeSats(preset.num, feeRate, vanillaInputCount);
-            const tooExpensive =
-              vanillaSpendable !== null && preset.num * preset.size + presetFee > vanillaSpendable;
-            return (
-              <button
-                key={preset.label}
-                type="button"
-                disabled={isCreating}
-                onClick={() => {
-                  setNumUtxos(preset.num);
-                  setUtxoSize(preset.size);
-                  setAutoAdjusted(false);
-                }}
-                className={cn(
-                  "rounded-xl border px-2 py-2 text-center font-mono text-xs font-bold transition-colors",
-                  active
-                    ? "border-primary/60 bg-primary/15 text-primary"
-                    : "border-white/10 bg-white/5 text-white/80 hover:bg-white/10",
-                  tooExpensive && !active && "opacity-45",
-                )}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
+        {(purpose !== "send" || showAdvanced) && (
+          <div className="grid grid-cols-3 gap-1.5" data-testid="rgb-utxo-presets">
+            {SLOT_PRESETS.map((preset) => {
+              const active = numUtxos === preset.num && utxoSize === preset.size;
+              const presetFee =
+                vanillaInputCount === null
+                  ? 0
+                  : estimateCreateUtxosFeeSats(preset.num, feeRate, vanillaInputCount);
+              const tooExpensive =
+                vanillaSpendable !== null &&
+                preset.num * preset.size + presetFee > vanillaSpendable;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  disabled={isCreating}
+                  onClick={() => {
+                    setNumUtxos(preset.num);
+                    setUtxoSize(preset.size);
+                    setAutoAdjusted(false);
+                  }}
+                  className={cn(
+                    "rounded-xl border px-2 py-2 text-center font-mono text-xs font-bold transition-colors",
+                    active
+                      ? "border-primary/60 bg-primary/15 text-primary"
+                      : "border-white/10 bg-white/5 text-white/80 hover:bg-white/10",
+                    tooExpensive && !active && "opacity-45",
+                  )}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-        {autoAdjusted && !exceedsBalance && (
+        {autoAdjusted && !exceedsBalance && purpose !== "send" && (
           <p
             data-testid="rgb-utxo-auto-adjusted"
             className="rounded-xl bg-primary/10 px-3 py-2 text-xxs font-medium text-primary"
@@ -359,7 +361,9 @@ export function CreateRgbUtxosModal({
         {/* Summary */}
         <div className="rounded-xl bg-white/6 px-3 py-2.5 space-y-1.5">
           <div className="flex justify-between items-center text-xs">
-            <span className="text-white/45">Sats in slots (stay yours)</span>
+            <span className="text-white/45">
+              {purpose === "send" ? t("rgbPrepare.setAside") : "Sats in slots (stay yours)"}
+            </span>
             <span className="font-bold text-white font-mono">
               {totalSats.toLocaleString()} sats
             </span>
@@ -376,7 +380,9 @@ export function CreateRgbUtxosModal({
             </span>
           </div>
           <div className="flex justify-between items-center text-xs">
-            <span className="text-white/45">Available (vanilla)</span>
+            <span className="text-white/45">
+              {purpose === "send" ? t("rgbPrepare.available") : "Available (vanilla)"}
+            </span>
             <span className="font-mono text-white/80">
               {vanillaSpendable !== null ? `${vanillaSpendable.toLocaleString()} sats` : "—"}
             </span>
@@ -431,7 +437,9 @@ export function CreateRgbUtxosModal({
                   ? "Retry"
                   : purpose === "receive"
                     ? "Confirm and generate invoice"
-                    : "Create"}
+                    : purpose === "send"
+                      ? t("rgbPrepare.action")
+                      : "Create"}
               </span>
             )}
           </Button>

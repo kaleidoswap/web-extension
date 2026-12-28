@@ -271,7 +271,6 @@ export const ja: Record<StaticKey, string> = {
   "RLN config cleared": "RLN設定をクリアしました",
   Connect: "接続",
   Disconnect: "切断",
-  "Create Colorable UTXOs": "カラー化可能なUTXOを作成",
   "Advanced settings": "詳細設定",
   Decrease: "減らす",
   Increase: "増やす",
@@ -632,8 +631,8 @@ export const ja: Record<StaticKey, string> = {
   "This transfer may already have been sent. Don't try again — check Activity first, and export diagnostics if you need support.":
     "この送金はすでに送信されている可能性があります。再試行しないでください — まずアクティビティを確認し、サポートが必要な場合は診断情報をエクスポートしてください。",
   "Transfer failed": "送金に失敗しました",
-  "This RGB transfer needs a spare colorable UTXO to hold the change. Create one to continue.":
-    "このRGB送金にはおつり用の空きカラーラブルUTXOが必要です。作成して続行してください。",
+  "Your wallet needs a small Bitcoin transaction before it can send this asset. Review the transfer again to prepare it.":
+    "このアセットを送る前に、ウォレットで少額のビットコイン取引が必要です。もう一度送金内容を確認して準備してください。",
   "Not enough of this asset is available to spend yet. Wait for pending transfers to settle, then try again.":
     "このアセットの利用可能な残高がまだ足りません。保留中の送金が確定するのを待ってから再試行してください。",
   "Not enough bitcoin to cover this amount and the network fee.":
@@ -773,7 +772,6 @@ export const ja: Record<StaticKey, string> = {
   "Restore failed": "復元に失敗しました",
   "Could not restore from the backup server. You can retry later in Settings → RGB → Backup.":
     "バックアップサーバーから復元できませんでした。設定 → RGB → バックアップから後で再試行できます。",
-  "UTXOs created": "UTXOを作成しました",
   "Colorable UTXOs are ready.": "カラー化可能なUTXOの準備ができました。",
   "Failed to connect. Please check your node URL and token.":
     "接続に失敗しました。ノードのURLとトークンを確認してください。",
@@ -1935,8 +1933,8 @@ export const ja: Record<StaticKey, string> = {
   "to other chains": "を他のチェーンへ",
   "Your Bitcoin, Lightning, RGB, Liquid, Spark and Arkade accounts can hold real funds on mainnet.":
     "Bitcoin、Lightning、RGB、Liquid、Spark、Arkade の各アカウントはメインネットで実際の資金を保有できます。",
-  "Bugs can lose money, and Bitcoin transactions cannot be reversed. Only load amounts you can afford to lose.":
-    "バグによって資金を失う可能性があり、Bitcoin の取引は取り消せません。失っても問題ない金額だけを入れてください。",
+  "Bugs can lose money, and Bitcoin transactions cannot be reversed. Only load amounts you can afford to lose. Back up RGB too: the recovery phrase alone cannot restore its assets.":
+    "バグによって資金を失う可能性があり、Bitcoin の取引は取り消せません。失っても問題ない金額だけを入れてください。RGB もバックアップしてください。リカバリーフレーズだけでは RGB アセットを復元できません。",
   Refunded: "返金済み",
   "From Account": "送金元アカウント",
   "Route Method": "ルート方式",
@@ -2049,22 +2047,9 @@ export const ja: Record<StaticKey, string> = {
   "Waiting for broadcast": "ブロードキャスト待ち",
   "Waiting for confirmations": "承認待ち",
   "Waiting for the sender": "送信者を待っています",
-  "Turn on RGB mainnet?": "RGB メインネットを有効にしますか？",
-  "RGB on mainnet is a reckless mode. RGB assets live only in this wallet's own data: if it is lost and not backed up, the assets are gone, and the recovery phrase alone cannot bring them back. Bugs can lose real funds. You alone are responsible for the funds and their backups. During the beta we recommend holding at most 100 USDT per wallet, of the official USDT contract only. The wallet warns you above that, but it cannot stop a sender from paying more.":
-    "メインネットの RGB はリスクの高いモード（reckless）です。RGB アセットはこのウォレットのデータにのみ存在します。バックアップなしで失われるとアセットも失われ、リカバリーフレーズだけでは取り戻せません。不具合で実際の資金を失う可能性があります。資金とそのバックアップの責任はすべてあなたにあります。 ベータ期間中は、1つのウォレットあたり最大100 USDT、公式USDTコントラクトのもののみを保有することを推奨します。それを超えるとウォレットは警告しますが、送信者がそれ以上送ることは防げません。",
-  "I accept the risks": "リスクを受け入れます",
-  "Mainnet · reckless mode": "メインネット · 高リスクモード",
-  "You are solely responsible for these funds and their backups. RGB assets are lost with this wallet's data unless it is backed up: turn on the RGB backup.":
-    "これらの資金とそのバックアップの責任はすべてあなたにあります。バックアップがなければ、RGB アセットはこのウォレットのデータとともに失われます。RGB バックアップを有効にしてください。",
-  "We recommend at most 100 USDT per wallet during the beta. The wallet warns above that but cannot block a sender. Official USDT contract:":
-    "ベータ期間中は、1つのウォレットあたり最大100 USDTを推奨します。それを超えると警告しますが、送信者をブロックすることはできません。公式USDTコントラクト：",
-  "This wallet holds more than the 100 USDT we recommend on mainnet during the beta. Consider moving the rest to another wallet.":
-    "このウォレットは、ベータ期間中のメインネットで推奨する100 USDTを超えて保有しています。残りを別のウォレットに移すことを検討してください。",
   "Test network: its coins and assets have no value.":
     "テストネットワーク：そのコインとアセットに価値はありません。",
   "Test USDT on this network:": "このネットワークのテスト USDT：",
-  "This wallet already holds 100 USDT or more, the most we recommend on mainnet during the beta. You can still receive, at your own risk.":
-    "このウォレットはすでに100 USDT以上を保有しています。これはベータ期間中のメインネットでの推奨上限です。自己責任で引き続き受け取れます。",
   "Invoice for any RGB asset in one tap": "ワンタップで任意の RGB アセットの請求書",
   Stablecoins: "ステーブルコイン",
   "Dollars on Bitcoin": "ビットコイン上のドル",

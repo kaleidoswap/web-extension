@@ -22,6 +22,36 @@ instructions on verifying a release archive.
 
 ## [Unreleased]
 
+## [1.0.5] — 2026-12-28
+
+### Added
+
+- The wallet ships the RGB USDT contracts of mainnet and signet, so a site can
+  ask for an invoice that names USDT before the wallet has ever held any.
+
+### Changed
+
+- RGB USDT uses UTEXO's new contracts on mainnet and signet.
+- **Receive USDT** — the first invoice already names the USDT contract and can ask
+  for an amount. The receive mode moved to Advanced, and the invoice shows the
+  USDT logo.
+- **Send RGB assets** — when the wallet must prepare bitcoin first, the review
+  explains it without technical terms.
+- **Site requests** — receiving, sending or cancelling USDT on RGB shows the USDT
+  logo and the amount, such as 25 USDT, instead of raw units.
+- **One mainnet notice** — accepting the wallet's first notice now covers RGB
+  too, so USDT works at once. The separate RGB notice and the repeated amount
+  warnings are gone.
+
+### Fixed
+
+- `window.rgb.getAssetBalance` rejects an asset the wallet does not know with
+  `ASSET_NOT_FOUND` instead of reporting a balance of 0.
+- **Unlock attempts** — the wait after several wrong passwords also holds when
+  attempts arrive at the same time, or when the wallet could not save the count.
+- **Unlock** — unlocking right after a lock no longer sends the wallet back to
+  the lock screen while the previous session was still closing.
+
 ## [1.0.4] — 2026-12-22
 
 ### Added

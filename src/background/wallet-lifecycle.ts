@@ -439,6 +439,13 @@ export function createWalletLifecycle({
     get lockInProgress() {
       return walletLockInFlight !== null;
     },
+    /** Resolves once no lock is still tearing the wallet down. */
+    whenLockSettled(): Promise<void> {
+      return (walletLockInFlight ?? Promise.resolve()).then(
+        () => undefined,
+        () => undefined,
+      );
+    },
     get generation() {
       return walletLifecycleGeneration;
     },

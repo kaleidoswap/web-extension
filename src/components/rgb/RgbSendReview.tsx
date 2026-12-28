@@ -297,13 +297,11 @@ export function RgbSendReview({
               {shortfall.kind === "lower-fee-rate" && (
                 <>
                   <p className="leading-relaxed">
-                    Your RGB slots have {shortfall.colorableSats.toLocaleString()} sats, which is
-                    not enough for {shortfall.currentFeeRate} sat/vB. Lowering the fee rate to{" "}
-                    <span className="font-semibold text-white">
-                      {shortfall.suggestedFeeRate} sat/vB
-                    </span>{" "}
-                    (~{shortfall.suggestedFeeSat.toLocaleString()} sats) works with your current
-                    slots, though confirmation may take longer.
+                    {t("rgbPrepare.lowerFee", {
+                      current: shortfall.currentFeeRate,
+                      suggested: shortfall.suggestedFeeRate,
+                      fee: shortfall.suggestedFeeSat.toLocaleString(),
+                    })}
                   </p>
                   {onSelectFeeRate && (
                     <Button
@@ -318,25 +316,27 @@ export function RgbSendReview({
                   )}
                 </>
               )}
-              {shortfall.kind === "create-larger-utxo" && (
+              {(shortfall.kind === "create-larger-utxo" || shortfall.kind === "needs-slot") && (
                 <>
+                  <p className="text-sm font-semibold text-white">{t("rgbPrepare.title")}</p>
                   <p className="leading-relaxed">
-                    Your RGB slots have {shortfall.colorableSats.toLocaleString()} sats, short by ~
-                    {shortfall.shortfallSats.toLocaleString()} sats for the network fee. Create a{" "}
-                    <span className="font-semibold text-white">
-                      {shortfall.recommendedUtxoSize.toLocaleString()} sat
-                    </span>{" "}
-                    RGB slot from your spendable BTC to cover this send.
+                    {t("rgbPrepare.body", { ticker: selectedAsset?.ticker || "RGB" })}
                   </p>
                   {onCreateUtxo && (
                     <Button
                       size="sm"
                       variant="cta"
                       className="w-full"
-                      data-testid="rgb-shortfall-create-utxo"
-                      onClick={() => onCreateUtxo(shortfall.recommendedUtxoSize)}
+                      data-testid="rgb-shortfall-prepare"
+                      onClick={() =>
+                        onCreateUtxo(
+                          shortfall.kind === "create-larger-utxo"
+                            ? shortfall.recommendedUtxoSize
+                            : undefined,
+                        )
+                      }
                     >
-                      Create {shortfall.recommendedUtxoSize.toLocaleString()} sat slot
+                      {t("rgbPrepare.action")}
                     </Button>
                   )}
                 </>
@@ -359,25 +359,6 @@ export function RgbSendReview({
                       onClick={onDepositBtc}
                     >
                       Deposit BTC
-                    </Button>
-                  )}
-                </>
-              )}
-              {shortfall.kind === "needs-slot" && (
-                <>
-                  <p className="leading-relaxed">
-                    This RGB transfer needs a spare colorable UTXO to hold the change. Create one to
-                    continue.
-                  </p>
-                  {onCreateUtxo && (
-                    <Button
-                      size="sm"
-                      variant="cta"
-                      className="w-full"
-                      data-testid="rgb-shortfall-create-slot"
-                      onClick={() => onCreateUtxo()}
-                    >
-                      Create RGB slot
                     </Button>
                   )}
                 </>

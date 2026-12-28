@@ -549,6 +549,62 @@ describe("window.rgb listTransfers / getAssetBalance", () => {
     expect(result).toMatchObject({ balance: 5, pending: 0 });
     expect(() => structuredClone(result)).not.toThrow();
   });
+
+  const EMPTY = { settled: 0, future: 0, spendable: 0, available: 0, total: 0 };
+
+  it("rejects an unknown asset the adapter reports as an empty balance", async () => {
+    const { request, rgb } = setup({ colored: [], vanilla: [] });
+    rgb.getAssetBalance.mockResolvedValueOnce(EMPTY);
+    // The wasm binding throws plain strings.
+    rgb.getRgbAssetMetadataRaw.mockRejectedValueOnce(`Asset with id ${ASSET} not found`);
+    const err = await rejectionOf(request("RGB_GET_ASSET_BALANCE", { assetId: ASSET }));
+    expect(providerRequestErrorCode(err)).toBe("ASSET_NOT_FOUND");
+  });
+
+  it.each([
+    `Asset with id ${ASSET} not found`,
+    "Failed to get asset balance: Unknown RGB contract ID",
+  ])("codes an adapter rejection as ASSET_NOT_FOUND: %s", async (message) => {
+    const { request, rgb } = setup({ colored: [], vanilla: [] });
+    rgb.getAssetBalance.mockRejectedValueOnce(new Error(message));
+    const err = await rejectionOf(request("RGB_GET_ASSET_BALANCE", { assetId: ASSET }));
+    expect(providerRequestErrorCode(err)).toBe("ASSET_NOT_FOUND");
+  });
+
+  it("does not code an unrelated failure as ASSET_NOT_FOUND", async () => {
+    const { request, rgb } = setup({ colored: [], vanilla: [] });
+    rgb.getAssetBalance.mockRejectedValueOnce(new Error("node offline"));
+    const err = await rejectionOf(request("RGB_GET_ASSET_BALANCE", { assetId: ASSET }));
+    expect(providerRequestErrorCode(err)).toBeUndefined();
+  });
+
+  it("answers 0 for a known asset with nothing held", async () => {
+    const { request, rgb } = setup({ colored: [], vanilla: [] });
+    rgb.getAssetBalance.mockResolvedValueOnce(EMPTY);
+    rgb.getRgbAssetMetadataRaw.mockResolvedValueOnce({ name: "Known" });
+    await expect(request("RGB_GET_ASSET_BALANCE", { assetId: ASSET })).resolves.toMatchObject({
+      balance: 0,
+      pending: 0,
+    });
+  });
+
+  it("keeps the balance when the metadata lookup fails for another reason", async () => {
+    const { request, rgb } = setup({ colored: [], vanilla: [] });
+    rgb.getAssetBalance.mockResolvedValueOnce(EMPTY);
+    rgb.getRgbAssetMetadataRaw.mockRejectedValueOnce(new Error("busy"));
+    await expect(request("RGB_GET_ASSET_BALANCE", { assetId: ASSET })).resolves.toMatchObject({
+      balance: 0,
+    });
+  });
+
+  it("skips the metadata lookup for a held asset and for BTC", async () => {
+    const { request, rgb } = setup({ colored: [], vanilla: [] });
+    rgb.getAssetBalance.mockResolvedValueOnce({ ...EMPTY, settled: 5, spendable: 5 });
+    await request("RGB_GET_ASSET_BALANCE", { assetId: ASSET });
+    rgb.getAssetBalance.mockResolvedValueOnce(EMPTY);
+    await request("RGB_GET_ASSET_BALANCE", { assetId: "BTC" });
+    expect(rgb.getRgbAssetMetadataRaw).not.toHaveBeenCalled();
+  });
 });
 
 describe("window.rgb getBtcBalance / refresh / getAssetMetadata", () => {

@@ -113,6 +113,7 @@ import {
 import {
   clearRgbConfigWithStorage,
   connectProtocolWithStorage,
+  connectProtocolWithStorageInternal,
   disconnectProtocolWithStorage,
   saveActiveProtocol,
   updateArkadeLifecycleSettingsWithStorage,
@@ -125,6 +126,7 @@ import { activeNostrPubkey, nostrAccountRemovedError } from "./background/nostr-
 import { settleUnboundNostrConsents } from "./background/permission-store";
 import { enqueueRgbLifecycleOperation } from "@/background/rgb-lifecycle-queue";
 import { repairRgbL1Store } from "@/background/rgb-l1-repair";
+import { isNewMainnetAck, reopenRgbL1AfterMainnetAck } from "@/background/rgb-l1-mainnet-ack";
 import {
   continueWithOutdatedRgbL1,
   startNewRgbL1Wallet,
@@ -447,10 +449,34 @@ chrome.storage.onChanged?.addListener?.((changes, areaName) => {
       log.warn("[Background] Failed to reschedule wallet auto-lock:", err),
     );
   }
+  if (isNewMainnetAck(changes[STORAGE_KEYS.MAINNET_RISK_ACK_AT])) {
+    const reopen = reopenRgbL1AfterMainnetAck(protocolManager, (config) =>
+      connectProtocolWithStorageInternal({
+        protocolManager,
+        protocol: "RGB_L1",
+        config,
+        defaultMakerUrl: DEFAULT_MAKER_URL,
+        getMnemonic: async () => getWalletMnemonic() ?? (await getSessionMnemonic()),
+      }),
+    ).then(
+      // Nothing reopened means nothing to announce: a stale status would lock the popup.
+      (reopened) => {
+        if (reopened) broadcastWalletStateChanged(buildWalletStatePayload());
+      },
+      (err) => {
+        log.warn("[Background] Failed to reopen RGB after the mainnet notice:", err);
+        broadcastWalletStateChanged(buildWalletStatePayload());
+      },
+    );
+    void trackConnectInFlight("RGB_L1", reopen);
+  }
 });
 
 // True while initializeProtocolsFromStorage reconnects after a SW restart.
 let protocolsRestoring = false;
+// One WALLET_UNLOCK password check at a time. Not the unlock-in-progress flag:
+// a lock clears that one, which would let a second guess start beside the first.
+let passwordUnlockCheckInFlight = false;
 
 async function initializeFromStorage() {
   // A reset's pending store wipe must finish before restored adapters reopen
@@ -1663,25 +1689,39 @@ async function handleMessage(
         if (lifecycleGeneration === undefined || !isWalletLifecycleCurrent(lifecycleGeneration)) {
           return invalidatedUnlockResponse;
         }
-        if (isUnlockingInProgress()) return { success: false, error: "Unlock already in progress" };
-        // Reload the persisted throttle first: this worker may have been
-        // evicted and restarted mid-backoff, which would otherwise hand the
-        // caller a fresh in-memory counter.
-        await hydrateUnlockThrottle();
-        const backoffMs = getUnlockBackoffRemainingMs();
-        if (backoffMs > 0) {
-          return {
-            success: false,
-            error: `Too many unlock attempts. Try again in ${Math.ceil(backoffMs / 1000)}s.`,
-            retryAfterMs: backoffMs,
-          };
+        if (isUnlockingInProgress() || passwordUnlockCheckInFlight) {
+          return { success: false, error: "Unlock already in progress" };
         }
+        // Set before the first await: one password check at a time, so guesses
+        // sent together cannot all pass the backoff check below.
+        passwordUnlockCheckInFlight = true;
         setUnlockingInProgress(true);
         // Track whether we've handed the in-progress flag off to the
         // protocol-connect promise; the early-return failure paths must
         // release it explicitly, the success path lets the connect chain do it.
         let releaseOnReturn = true;
         try {
+          // A lock still tearing down would end after this unlock and announce
+          // "locked" over it, which sends the popup back to the lock screen.
+          await walletLifecycle.whenLockSettled();
+          if (!isWalletLifecycleCurrent(lifecycleGeneration)) {
+            return invalidatedUnlockResponse;
+          }
+          // Reload the persisted throttle first: this worker may have been
+          // evicted and restarted mid-backoff, which would otherwise hand the
+          // caller a fresh in-memory counter.
+          await hydrateUnlockThrottle();
+          if (!isWalletLifecycleCurrent(lifecycleGeneration)) {
+            return invalidatedUnlockResponse;
+          }
+          const backoffMs = getUnlockBackoffRemainingMs();
+          if (backoffMs > 0) {
+            return {
+              success: false,
+              error: `Too many unlock attempts. Try again in ${Math.ceil(backoffMs / 1000)}s.`,
+              retryAfterMs: backoffMs,
+            };
+          }
           const password: string = data?.password;
           if (!password) throw new Error("password is required");
 
@@ -1810,6 +1850,7 @@ async function handleMessage(
           broadcastWalletStateChanged(unlockState);
           return { success: true, state: unlockState };
         } finally {
+          passwordUnlockCheckInFlight = false;
           if (releaseOnReturn && isWalletLifecycleCurrent(lifecycleGeneration)) {
             setUnlockingInProgress(false);
           }
@@ -1836,6 +1877,12 @@ async function handleMessage(
         try {
           const mnemonic: string = data?.mnemonic;
           if (!mnemonic) throw new Error("mnemonic is required");
+
+          // See WALLET_UNLOCK: an unlock waits for a lock that is still ending.
+          await walletLifecycle.whenLockSettled();
+          if (!isWalletLifecycleCurrent(lifecycleGeneration)) {
+            return invalidatedUnlockResponse;
+          }
 
           const sessionStored = await chrome.storage.local.get([
             STORAGE_KEYS.SAVED_NODE_URL,

@@ -1839,6 +1839,23 @@ export const de: TranslationSchema = {
     expectedContract: "USDT-Vertrag",
     copyContractId: "Vertrags-ID kopieren",
     firstReceiveNote: "Ein erster Empfang akzeptiert jedes RGB-Asset: prüfe, dass USDT ankommt",
+    onlyUsdt: "Diese Rechnung ist nur für USDT.",
+    btcLater: "Um später USDT zu senden, brauchst du etwas BTC",
+    btcLaterHint: "Zum Empfangen ist es nicht nötig.",
+    addBtc: "BTC hinzufügen",
+  },
+  rgbPrepare: {
+    title: "Zuerst ein kurzer Schritt",
+    body: "Deine Wallet braucht eine kleine Bitcoin-Transaktion, bevor sie {{ticker}} senden kann. Deine {{ticker}} bewegen sich noch nicht.",
+    action: "Wallet vorbereiten",
+    lowerFee:
+      "Das zurückgelegte Bitcoin reicht nicht für {{current}} sat/vB. {{suggested}} sat/vB (~{{fee}} sats) geht sofort, die Bestätigung kann aber länger dauern.",
+    modalHint:
+      "Das zurückgelegte Bitcoin bleibt deins. Du prüfst die Übertragung vor dem Senden noch einmal.",
+    setAside: "In deiner Wallet zurückgelegt",
+    available: "Verfügbares Bitcoin",
+    done: "Deine Wallet ist bereit",
+    failed: "Wallet konnte nicht vorbereitet werden",
   },
   receivePrivacy: {
     needsSlots:
@@ -1989,6 +2006,13 @@ export const de: TranslationSchema = {
     gotIt: "Verstanden",
     fullChangelog: "Vollständiges Änderungsprotokoll",
     releases: {
+      v1_0_5: {
+        usdtContract: "USDT auf RGB nutzt den neuen offiziellen Vertrag.",
+        usdtReceive:
+          "Empfange USDT auf RGB ab der ersten Rechnung, auch wenn du noch nie welche hattest.",
+        siteRequests: "Anfragen von Websites zeigen USDT-Beträge klar an, zum Beispiel 25 USDT.",
+        oneNotice: "Ein einziger Mainnet-Hinweis am Anfang statt wiederholter Warnungen.",
+      },
       v1_0_4: {
         paymentTerms:
           "Spark- und Arkade-Zahlungen stoppen, wenn Betrag oder Token von deiner Bestätigung abweichen.",

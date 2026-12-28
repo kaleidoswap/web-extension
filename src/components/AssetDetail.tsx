@@ -3,10 +3,8 @@ import {
   isAdapterBtcAsset,
   isSameSparkToken,
   trustedAssetLogo,
-  usdtRgbContractId,
 } from "@/lib/assets/known-assets";
 import { isLiquidPolicyAsset } from "@/lib/wallet/liquid-assets";
-import { USDT_MAINNET_CAP, usdtMainnetCap } from "@/lib/wallet/rgb-mainnet";
 import { getRgbL1BalanceBreakdown } from "@/lib/assets/rgb-balance";
 import { Spinner } from "@/components/shared/spinner";
 import { Skeleton } from "@/components/shared/skeleton";
@@ -196,18 +194,6 @@ export function AssetDetail() {
   const isRgbAsset =
     !isBitcoin && (selectedAssetAccount === "RGB" || selectedAssetAccount === "RGB_L1");
   const isRgbL1Asset = isRgbAsset && selectedAssetAccount === "RGB_L1";
-  const rgbL1Network = useWalletStore((state) => state.accounts.RGB_L1.network);
-  // The mainnet USDT amount is a recommendation the wallet can't enforce, so
-  // holding more only earns a warning.
-  const overMainnetUsdtCap = useMemo(() => {
-    if (!isRgbL1Asset || rgbL1Network !== "mainnet") return false;
-    if (!selectedAssetId || selectedAssetId !== usdtRgbContractId("mainnet")) return false;
-    const view = selectedAssetView;
-    if (!view) return false;
-    return (
-      usdtMainnetCap(Number(view.balance.total ?? 0), view.precision ?? 6).held > USDT_MAINNET_CAP
-    );
-  }, [isRgbL1Asset, rgbL1Network, selectedAssetId, selectedAssetView]);
   const isSparkAsset = !isBitcoin && selectedAssetAccount === "SPARK";
   const isArkadeAsset = !isBitcoin && selectedAssetAccount === "ARKADE";
   const isLiquidAsset = !isBitcoin && selectedAssetAccount === "LIQUID";
@@ -1163,16 +1149,6 @@ export function AssetDetail() {
                 </div>
               )}
             </div>
-          )}
-
-          {overMainnetUsdtCap && (
-            <p
-              role="note"
-              data-testid="asset-detail-usdt-over-cap"
-              className="mt-3 rounded-xl bg-warning/10 p-3 text-xs leading-relaxed text-warning"
-            >
-              {`This wallet holds more than the ${USDT_MAINNET_CAP} USDT we recommend on mainnet during the beta. Consider moving the rest to another wallet.`}
-            </p>
           )}
 
           {/* ── BTC per-network breakdown ──────────────────── */}

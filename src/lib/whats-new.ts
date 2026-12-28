@@ -7,6 +7,15 @@ import { STORAGE_KEYS } from "@/lib/runtime/storage-keys";
  */
 export const WHATS_NEW = [
   {
+    version: "1.0.5",
+    items: [
+      "whatsNew.releases.v1_0_5.usdtContract",
+      "whatsNew.releases.v1_0_5.usdtReceive",
+      "whatsNew.releases.v1_0_5.siteRequests",
+      "whatsNew.releases.v1_0_5.oneNotice",
+    ],
+  },
+  {
     version: "1.0.4",
     items: [
       "whatsNew.releases.v1_0_4.paymentTerms",

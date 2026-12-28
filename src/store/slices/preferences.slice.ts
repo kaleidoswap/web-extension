@@ -1,3 +1,4 @@
+import { storedMainnetRiskAck } from "@/lib/wallet/mainnet-risk";
 import { log } from "@/lib/log";
 import type { BitcoinUnit } from "@/lib/assets/bitcoin-units";
 import { chromeStorage } from "@/lib/runtime/chrome-storage";
@@ -18,12 +19,6 @@ function isBtcDepositRoute(
     typeof (value as { network?: unknown }).network === "string" &&
     typeof (value as { walletChoice?: unknown }).walletChoice === "string"
   );
-}
-
-/** An acknowledgement saved before the risk notice was split out included it. */
-export function storedMainnetRiskAck(betaAckAt: number | null, stored: unknown): number | null {
-  if (typeof stored === "number") return stored;
-  return stored === undefined ? betaAckAt : null;
 }
 
 export const createPreferencesSlice: StoreSlice<PreferencesSlice> = (set, get) => ({

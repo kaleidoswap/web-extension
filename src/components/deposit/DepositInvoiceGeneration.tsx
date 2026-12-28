@@ -63,7 +63,6 @@ import { AddressChunks } from "./AddressChunks";
 import { RgbExpiryField } from "./RgbExpiryField";
 import { RgbReceiveForm, type RgbAssetOption } from "./RgbReceiveForm";
 import { RgbGeneratedInvoice } from "./RgbGeneratedInvoice";
-import type { UsdtMainnetCap } from "@/lib/wallet/rgb-mainnet";
 
 // kaleido-ui's DepositAccountId (v0.1.88) has no LIQUID; widen locally. The
 // Liquid destination rail is hidden (one account, no choice), so we never pass
@@ -629,9 +628,8 @@ type DepositInvoiceGenerationExtendedProps = Omit<
   ownedRgbAssets?: RgbAssetOption[];
   /** A new-asset RGB receive opened for USDT: shown as USDT, no asset picker. */
   rgbReceiveUsdt?: boolean;
-  /** Mainnet USDT allowance for this receive, or null when none applies. */
-  rgbUsdtCap?: UsdtMainnetCap | null;
-  rgbExpectedUsdtId?: string | null;
+  /** Switch to receiving BTC into the RGB wallet. */
+  onAddRgbBtc?: () => void;
   /** Open the RGB invoice without the form: reuse an open any-asset request or make one. */
   rgbQuickReceive?: boolean;
   onRgbQuickReceiveHandled?: () => void;
@@ -735,8 +733,7 @@ export function DepositInvoiceGeneration(props: DepositInvoiceGenerationExtended
     setNewAssetId,
     ownedRgbAssets,
     rgbReceiveUsdt = false,
-    rgbUsdtCap = null,
-    rgbExpectedUsdtId = null,
+    onAddRgbBtc,
     rgbQuickReceive = false,
     onRgbQuickReceiveHandled,
     onPrepareSlots,
@@ -1068,6 +1065,8 @@ export function DepositInvoiceGeneration(props: DepositInvoiceGenerationExtended
   // own form (every invoice parameter is editable) and generated view (the
   // parameters plus a live expiry countdown).
   const isRgbOnchainReceive = network === "onchain" && !isBtc && assetFamily === "RGB";
+  // The node-less wallet's assets are known under RGB_L1, not the RLN account.
+  const headerAccount = isRgbOnchainReceive && isRgbL1Connected ? "RGB_L1" : selectedAccount;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background font-display text-foreground">
@@ -1098,8 +1097,8 @@ export function DepositInvoiceGeneration(props: DepositInvoiceGenerationExtended
                     )
               }
               logoUri={trustedAssetLogo(
-                selectedAccount,
-                accountNetworks[selectedAccount]?.network,
+                headerAccount,
+                accountNetworks[headerAccount]?.network,
                 isNewRgbAsset ? newAssetId : selectedAssetId,
               )}
               size={28}
@@ -1433,10 +1432,11 @@ export function DepositInvoiceGeneration(props: DepositInvoiceGenerationExtended
                 preparingSlots={preparingSlots}
                 prepareSlotsError={prepareSlotsError}
                 assetNote={
-                  isNewRgbAsset && rgbReceiveUsdt ? t("usdtHome.firstReceiveNote") : undefined
+                  isNewRgbAsset && rgbReceiveUsdt && !newAssetId
+                    ? t("usdtHome.firstReceiveNote")
+                    : undefined
                 }
-                expectedAssetId={isNewRgbAsset && rgbReceiveUsdt ? rgbExpectedUsdtId : null}
-                amountCap={rgbUsdtCap}
+                onAddBtc={onAddRgbBtc}
                 loading={loading}
                 onGenerate={generateInvoice}
               />
@@ -1449,6 +1449,7 @@ export function DepositInvoiceGeneration(props: DepositInvoiceGenerationExtended
                 unitLabel={getUnitLabel()}
                 minConfirmations={rgbMinConfirmations}
                 usePrivacy={usePrivacy}
+                rgbNetwork={accountNetworks.RGB_L1.network}
                 expiresAt={rgbInvoiceExpiresAt}
                 expirySeconds={rgbExpirySeconds}
                 copied={copied}

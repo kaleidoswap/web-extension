@@ -50,6 +50,32 @@ test.describe('Confirmation Popup', () => {
         await page.close();
     });
 
+    const USDT = 'rgb:k5Xrr3uw-jJ38RVZ-dDWbmiW-4qBqh9i-uUR4V7X-R_yHB58';
+    for (const [type, assetId, amount, shown] of [
+        ['CREATE_RGB_INVOICE', USDT, 25_000_000, '25 USDT'],
+        ['ASSET_SEND_REQUEST', USDT, 1_500_000, '1.5 USDT'],
+        ['RGB_CANCEL_RECEIVE', USDT, 25_000_000, '25 USDT'],
+        ['ASSET_SEND_REQUEST', 'rgb:2dkSTbr-jFhznbPmo-TQafzswCN', 1_500_000, '1,500,000 units'],
+    ] as const) {
+        test(`${type} of ${assetId.slice(0, 10)} shows ${shown}`, async ({ context, extensionId }) => {
+            const { page } = await openSeededConfirmationPopup(context, extensionId, {
+                type,
+                domain: 'shop.example.com',
+                params: { assetId, amount, recipientId: 'bc:wvout:qa', layer: 'RGB_L1' },
+            });
+            await expect(page.getByText(shown, { exact: true }).first()).toBeVisible();
+            const official = assetId === USDT;
+            await expect(page.getByTestId('usdt-logo')).toHaveCount(official ? 1 : 0);
+            if (official) await expect(page.getByText(amount.toLocaleString('en-US'))).toHaveCount(0);
+            await expect(page.getByText(assetId.slice(0, 8)).first()).toBeVisible();
+            if (process.env.RGB_UI_SHOTS)
+                await page.screenshot({
+                    path: `${process.env.RGB_UI_SHOTS}/popup-${type}-${official}.png`,
+                });
+            await page.close();
+        });
+    }
+
     test('shows a counting-down auto-deny timer', async ({ context, extensionId }) => {
         const { page } = await openSeededConfirmationPopup(context, extensionId, {
             type: 'CONNECT_WEBAPP',

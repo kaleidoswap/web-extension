@@ -270,7 +270,6 @@ export const ko: Record<StaticKey, string> = {
   "RLN config cleared": "RLN 설정 삭제됨",
   Connect: "연결",
   Disconnect: "연결 해제",
-  "Create Colorable UTXOs": "색상 지정 가능 UTXO 생성",
   "Advanced settings": "고급 설정",
   Decrease: "감소",
   Increase: "증가",
@@ -628,8 +627,8 @@ export const ko: Record<StaticKey, string> = {
   "This transfer may already have been sent. Don't try again — check Activity first, and export diagnostics if you need support.":
     "이 전송은 이미 전송되었을 수 있습니다. 다시 시도하지 마세요 — 먼저 활동을 확인하고, 지원이 필요하면 진단 정보를 내보내세요.",
   "Transfer failed": "전송 실패",
-  "This RGB transfer needs a spare colorable UTXO to hold the change. Create one to continue.":
-    "이 RGB 전송에는 잔돈을 담을 여유 컬러러블 UTXO가 필요합니다. 하나를 생성해 계속하세요.",
+  "Your wallet needs a small Bitcoin transaction before it can send this asset. Review the transfer again to prepare it.":
+    "이 자산을 보내려면 먼저 지갑에서 소액의 비트코인 거래가 필요합니다. 전송을 다시 검토해 준비하세요.",
   "Not enough of this asset is available to spend yet. Wait for pending transfers to settle, then try again.":
     "아직 사용 가능한 자산이 충분하지 않습니다. 대기 중인 전송이 정산될 때까지 기다린 후 다시 시도하세요.",
   "Not enough bitcoin to cover this amount and the network fee.":
@@ -767,7 +766,6 @@ export const ko: Record<StaticKey, string> = {
   "Restore failed": "복원 실패",
   "Could not restore from the backup server. You can retry later in Settings → RGB → Backup.":
     "백업 서버에서 복원할 수 없습니다. 설정 → RGB → 백업에서 나중에 다시 시도할 수 있습니다.",
-  "UTXOs created": "UTXO 생성됨",
   "Colorable UTXOs are ready.": "컬러링 가능한 UTXO가 준비되었습니다.",
   "Failed to connect. Please check your node URL and token.":
     "연결하지 못했습니다. 노드 URL과 토큰을 확인하세요.",
@@ -1904,8 +1902,8 @@ export const ko: Record<StaticKey, string> = {
   "to other chains": "을(를) 다른 체인으로",
   "Your Bitcoin, Lightning, RGB, Liquid, Spark and Arkade accounts can hold real funds on mainnet.":
     "Bitcoin, Lightning, RGB, Liquid, Spark, Arkade 계정은 메인넷에서 실제 자금을 보관할 수 있습니다.",
-  "Bugs can lose money, and Bitcoin transactions cannot be reversed. Only load amounts you can afford to lose.":
-    "버그로 돈을 잃을 수 있으며 Bitcoin 거래는 되돌릴 수 없습니다. 잃어도 괜찮은 금액만 넣으세요.",
+  "Bugs can lose money, and Bitcoin transactions cannot be reversed. Only load amounts you can afford to lose. Back up RGB too: the recovery phrase alone cannot restore its assets.":
+    "버그로 돈을 잃을 수 있으며 Bitcoin 거래는 되돌릴 수 없습니다. 잃어도 괜찮은 금액만 넣으세요. RGB도 백업하세요. 복구 문구만으로는 RGB 자산을 복원할 수 없습니다.",
   Refunded: "환불됨",
   "From Account": "보내는 계정",
   "Route Method": "경로 방식",
@@ -2017,22 +2015,9 @@ export const ko: Record<StaticKey, string> = {
   "Waiting for broadcast": "브로드캐스트 대기 중",
   "Waiting for confirmations": "확인 대기 중",
   "Waiting for the sender": "보내는 사람 대기 중",
-  "Turn on RGB mainnet?": "RGB 메인넷을 켤까요?",
-  "RGB on mainnet is a reckless mode. RGB assets live only in this wallet's own data: if it is lost and not backed up, the assets are gone, and the recovery phrase alone cannot bring them back. Bugs can lose real funds. You alone are responsible for the funds and their backups. During the beta we recommend holding at most 100 USDT per wallet, of the official USDT contract only. The wallet warns you above that, but it cannot stop a sender from paying more.":
-    "메인넷의 RGB는 위험 모드(reckless)입니다. RGB 자산은 이 지갑의 데이터에만 존재합니다. 백업 없이 데이터를 잃으면 자산도 사라지며, 복구 문구만으로는 되찾을 수 없습니다. 버그로 실제 자금을 잃을 수 있습니다. 자금과 백업에 대한 책임은 전적으로 본인에게 있습니다. 베타 기간에는 지갑당 최대 100 USDT, 공식 USDT 컨트랙트의 것만 보유할 것을 권장합니다. 그 이상이면 지갑이 경고하지만, 보내는 사람이 더 보내는 것을 막을 수는 없습니다.",
-  "I accept the risks": "위험을 감수합니다",
-  "Mainnet · reckless mode": "메인넷 · 위험 모드",
-  "You are solely responsible for these funds and their backups. RGB assets are lost with this wallet's data unless it is backed up: turn on the RGB backup.":
-    "이 자금과 백업에 대한 책임은 전적으로 본인에게 있습니다. 백업이 없으면 RGB 자산은 이 지갑의 데이터와 함께 사라집니다. RGB 백업을 켜세요.",
-  "We recommend at most 100 USDT per wallet during the beta. The wallet warns above that but cannot block a sender. Official USDT contract:":
-    "베타 기간에는 지갑당 최대 100 USDT를 권장합니다. 그 이상이면 경고하지만 보내는 사람을 차단할 수는 없습니다. 공식 USDT 컨트랙트:",
-  "This wallet holds more than the 100 USDT we recommend on mainnet during the beta. Consider moving the rest to another wallet.":
-    "이 지갑은 베타 기간 메인넷 권장치인 100 USDT보다 많이 보유하고 있습니다. 나머지를 다른 지갑으로 옮기는 것을 고려하세요.",
   "Test network: its coins and assets have no value.":
     "테스트 네트워크: 코인과 자산에 가치가 없습니다.",
   "Test USDT on this network:": "이 네트워크의 테스트 USDT:",
-  "This wallet already holds 100 USDT or more, the most we recommend on mainnet during the beta. You can still receive, at your own risk.":
-    "이 지갑은 이미 100 USDT 이상을 보유하고 있으며, 이는 베타 기간 메인넷 권장 최대치입니다. 본인 책임 하에 계속 받을 수 있습니다.",
   "Invoice for any RGB asset in one tap": "한 번의 탭으로 모든 RGB 자산용 인보이스",
   Stablecoins: "스테이블코인",
   "Dollars on Bitcoin": "비트코인 위의 달러",

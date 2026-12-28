@@ -16,17 +16,25 @@ export const LIQUID_MAINNET_USDT_ASSET_ID =
 
 /**
  * UTEXO's bridged USDT (BFA, backed by USDT0 on Arbitrum One), one contract per
- * Bitcoin network. Sources: a UTEXO maintainer's note on rgb-lib-wasm (signet)
- * and UTEXO-Protocol/enclave-signer's stage-mainnet release manifests (mainnet).
+ * Bitcoin network. Sources: docs.utexo.com/usdt-on-bitcoin/overview (mainnet)
+ * and the UTEXO team (signet, their sandbox).
  */
 export const USDT_RGB_CONTRACT_IDS = {
-  signet: "rgb:uVMNCuVU-U00Y_wv-6~7ZbW7-tEuUMcE-pB0wDzC-nt7Qsdc",
-  mainnet: "rgb:A6Nr_ndv-Cx_t3_i-YfPXoL6-pT8ibp3-CR6LH5q-fQvTsp8",
+  signet: "rgb:aLvfTddr-1JFgHMk-eWhCKg4-c3bKHdR-sXDrcGu-umKmTBw",
+  mainnet: "rgb:k5Xrr3uw-jJ38RVZ-dDWbmiW-4qBqh9i-uUR4V7X-R_yHB58",
 } as const;
 
 /** The default USDT contract for a new RGB receive on this Bitcoin network. */
 export function usdtRgbContractId(network: string): string | null {
   return network === "mainnet" || network === "signet" ? USDT_RGB_CONTRACT_IDS[network] : null;
+}
+
+/** Decimals of the contracts in {@link USDT_RGB_CONTRACT_IDS}. */
+export const USDT_RGB_PRECISION = 6;
+
+/** Whether this is one of UTEXO's USDT contracts. The id commits to the contract. */
+export function isOfficialRgbUsdt(assetId: string | null | undefined): boolean {
+  return Object.values<string | null | undefined>(USDT_RGB_CONTRACT_IDS).includes(assetId);
 }
 
 /**

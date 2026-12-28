@@ -7,8 +7,8 @@ import { formatDurationLong } from "./duration";
 import { RgbExpiryField } from "./RgbExpiryField";
 import { BottomSheet, Field, InfoButton } from "./rgb-form-primitives";
 import { RGB_INPUT_CLASS } from "./rgb-form-styles";
-import { trustedAssetLogo } from "@/lib/assets/known-assets";
-import { USDT_MAINNET_CAP, type UsdtMainnetCap } from "@/lib/wallet/rgb-mainnet";
+import { trustedAssetLogo, usdtRgbContractId } from "@/lib/assets/known-assets";
+import { UsdtContractNote } from "@/components/rgb/UsdtContractNote";
 
 // ---------------------------------------------------------------------------
 // Receive mode (blinded / witness)
@@ -409,10 +409,8 @@ export interface RgbReceiveFormProps {
   prepareSlotsError?: string | null;
   /** A line under a fixed asset, e.g. what a first USDT receive accepts. */
   assetNote?: string;
-  /** The contract this receive is meant for (USDT), shown so the user can check what arrives. */
-  expectedAssetId?: string | null;
-  /** Mainnet USDT allowance: the amount becomes required and bounded. */
-  amountCap?: UsdtMainnetCap | null;
+  /** Receive BTC into this wallet, which sending the asset later needs. */
+  onAddBtc?: () => void;
   loading: boolean;
   onGenerate: () => void | Promise<void>;
 }
@@ -457,8 +455,7 @@ export function RgbReceiveForm({
   preparingSlots = false,
   prepareSlotsError = null,
   assetNote,
-  expectedAssetId = null,
-  amountCap = null,
+  onAddBtc,
   loading,
   onGenerate,
 }: RgbReceiveFormProps) {
@@ -480,21 +477,25 @@ export function RgbReceiveForm({
   const confirmationsValid = Number.isSafeInteger(minConfirmations) && minConfirmations >= 1;
   const [amountValid, setAmountValid] = useState(true);
   const hasAsset = assetId.trim() !== "";
-  // The mainnet USDT cap is advice: the wallet can't stop a sender paying more,
-  // so it warns instead of blocking.
-  const capReached = amountCap !== null && amountCap.remaining <= 0;
-  const remainingLabel = amountCap
-    ? amountCap.remaining.toLocaleString("en-US", { maximumFractionDigits: 6 })
-    : "";
-  const requestedAmount = Number(amount);
-  const overCap =
-    amountCap !== null &&
-    !capReached &&
-    Number.isFinite(requestedAmount) &&
-    requestedAmount > amountCap.remaining;
+  const usdtId = usdtRgbContractId(rgbNetwork);
+  const isUsdt = hasAsset && assetId === usdtId;
   const blindedMaxQuota = 5;
   const quotaOverBlindedLimit = usePrivacy && quota > blindedMaxQuota;
   const blocked = (hasAsset && fixedAmount && !amountValid) || quotaOverBlindedLimit;
+
+  const receiveMode = (
+    <ReceiveModeSelector
+      usePrivacy={usePrivacy}
+      setUsePrivacy={setUsePrivacy}
+      colorableUtxoCount={colorableUtxoCount}
+      freeColorableOutpoint={freeColorableOutpoint}
+      blindedNeedsBtc={blindedNeedsBtc}
+      btcConfirming={btcConfirming}
+      onPrepareSlots={onPrepareSlots}
+      preparingSlots={preparingSlots}
+      prepareSlotsError={prepareSlotsError}
+    />
+  );
 
   return (
     <div className="space-y-4">
@@ -509,11 +510,9 @@ export function RgbReceiveForm({
         <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3">
           <AssetIcon
             ticker={assetTicker || "RGB"}
-            logoUri={trustedAssetLogo("RGB_L1", rgbNetwork, hasAsset ? assetId : expectedAssetId)}
+            logoUri={trustedAssetLogo("RGB_L1", rgbNetwork, hasAsset ? assetId : null)}
             size={32}
-            networkLogoSrc={
-              hasAsset || expectedAssetId ? "/icons/rgb/rgb-protocol.webp" : undefined
-            }
+            networkLogoSrc={hasAsset ? "/icons/rgb/rgb-protocol.webp" : undefined}
           />
           <div className="min-w-0">
             <p className="break-words text-base font-semibold">
@@ -525,47 +524,11 @@ export function RgbReceiveForm({
                 {assetNote}
               </p>
             )}
-            {!hasAsset && expectedAssetId && (
-              <div
-                data-testid="rgb-receive-expected-asset"
-                className="mt-1.5 flex items-start gap-1"
-              >
-                <p className="min-w-0 text-xxs text-white/60">
-                  <span className="font-semibold">{t("usdtHome.expectedContract")}</span>{" "}
-                  <span className="break-all font-mono">{expectedAssetId}</span>
-                </p>
-                <button
-                  type="button"
-                  aria-label={t("usdtHome.copyContractId")}
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(expectedAssetId).catch(() => {})
-                  }
-                  className="shrink-0 text-white/60 transition-colors hover:text-white"
-                >
-                  <Icon name="content_copy" className="text-icon-sm" />
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
 
-      {amountCap && (
-        <p
-          role="note"
-          data-testid="rgb-receive-usdt-cap"
-          className={cn(
-            "rounded-xl p-3 text-xs leading-relaxed",
-            capReached || overCap ? "bg-danger/10 text-danger" : "bg-warning/10 text-warning",
-          )}
-        >
-          {capReached
-            ? `This wallet already holds ${USDT_MAINNET_CAP} USDT or more, the most we recommend on mainnet during the beta. You can still receive, at your own risk.`
-            : overCap
-              ? `This is more than the ${remainingLabel} USDT left under the recommended ${USDT_MAINNET_CAP} USDT per wallet. You can still receive it, at your own risk.`
-              : `We recommend at most ${USDT_MAINNET_CAP} USDT per wallet on mainnet during the beta. Ask the sender for at most ${remainingLabel} USDT.`}
-        </p>
-      )}
+      {isUsdt && <UsdtContractNote contractId={assetId} />}
 
       {/* Both blinded and witness RGB invoices support Any or Fixed amounts. */}
       {hasAsset && (
@@ -642,17 +605,30 @@ export function RgbReceiveForm({
         </ReceiveAmountChoice>
       )}
 
-      <ReceiveModeSelector
-        usePrivacy={usePrivacy}
-        setUsePrivacy={setUsePrivacy}
-        colorableUtxoCount={colorableUtxoCount}
-        freeColorableOutpoint={freeColorableOutpoint}
-        blindedNeedsBtc={blindedNeedsBtc}
-        btcConfirming={btcConfirming}
-        onPrepareSlots={onPrepareSlots}
-        preparingSlots={preparingSlots}
-        prepareSlotsError={prepareSlotsError}
-      />
+      {isUsdt && blindedNeedsBtc && (
+        <div
+          data-testid="rgb-receive-usdt-btc-later"
+          className="flex items-center justify-between gap-3 rounded-xl bg-white/5 p-3"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-white/90">{t("usdtHome.btcLater")}</p>
+            <p className="mt-0.5 text-xs text-white/60">{t("usdtHome.btcLaterHint")}</p>
+          </div>
+          {onAddBtc && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              data-testid="rgb-receive-add-btc"
+              onClick={onAddBtc}
+            >
+              {t("usdtHome.addBtc")}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {!isUsdt && receiveMode}
 
       <button
         type="button"
@@ -673,6 +649,7 @@ export function RgbReceiveForm({
 
       {advancedOpen && (
         <div className="space-y-3" data-testid="rgb-receive-advanced">
+          {isUsdt && receiveMode}
           {!isCollectible && onQuotaChange && (
             <div className="space-y-1.5" data-testid="rgb-receive-quota">
               <div className="flex items-center justify-between text-xs">

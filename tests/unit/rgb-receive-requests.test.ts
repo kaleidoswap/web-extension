@@ -18,6 +18,7 @@ import {
   type RgbReceiveRequest,
 } from "@/lib/transfers/rgb-requests";
 import { getRgbL1BalanceBreakdown } from "@/lib/assets/rgb-balance";
+import { USDT_RGB_CONTRACT_IDS } from "@/lib/assets/known-assets";
 import type { IProtocolAdapter } from "@/protocols/base/IProtocolAdapter";
 import { STORAGE_KEYS } from "@/lib/runtime/storage-keys";
 
@@ -225,6 +226,23 @@ describe("RGB receive history", () => {
     });
     expect(mock.createRgbInvoice).toHaveBeenCalledTimes(1);
   });
+  it("names the official USDT contract USDT, and only that one", async () => {
+    network = "signet";
+    const other = "rgb:asset";
+    transfers = [
+      { ...transfer, recipientId: "usdt", assetId: USDT_RGB_CONTRACT_IDS.signet },
+      { ...transfer, recipientId: "other", assetId: other },
+    ];
+    mock.listAssets.mockResolvedValueOnce([
+      { id: USDT_RGB_CONTRACT_IDS.signet, ticker: "USDTBitcoin", precision: 6 },
+      { id: other, ticker: "USDTBitcoin", precision: 6 },
+    ]);
+    const { requests } = await listRgbRequests(adapter);
+    const ticker = (id: string) => requests.find((r) => r.recipientId === id)?.ticker;
+    expect(ticker("usdt")).toBe("USDT");
+    expect(ticker("other")).toBe("USDTBitcoin");
+  });
+
   it("keeps the requesting site with the invoice, across a resync", async () => {
     await createTrackedRgbInvoice(adapter, {}, { origin: "https://bridge.example" });
     await listRgbRequests(adapter);

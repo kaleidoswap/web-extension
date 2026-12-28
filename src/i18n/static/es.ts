@@ -273,7 +273,6 @@ export const es: Record<StaticKey, string> = {
   "RLN config cleared": "Configuración de RLN borrada",
   Connect: "Conectar",
   Disconnect: "Desconectar",
-  "Create Colorable UTXOs": "Crear UTXOs coloreables",
   "Advanced settings": "Configuración avanzada",
   Decrease: "Disminuir",
   Increase: "Aumentar",
@@ -639,8 +638,8 @@ export const es: Record<StaticKey, string> = {
   "This transfer may already have been sent. Don't try again — check Activity first, and export diagnostics if you need support.":
     "Es posible que esta transferencia ya se haya enviado. No vuelvas a intentarlo: revisa primero la Actividad y exporta el diagnóstico si necesitas soporte.",
   "Transfer failed": "La transferencia falló",
-  "This RGB transfer needs a spare colorable UTXO to hold the change. Create one to continue.":
-    "Esta transferencia RGB necesita un UTXO coloreable libre para el cambio. Crea uno para continuar.",
+  "Your wallet needs a small Bitcoin transaction before it can send this asset. Review the transfer again to prepare it.":
+    "Tu billetera necesita una pequeña transacción de Bitcoin antes de poder enviar este activo. Revisa de nuevo la transferencia para prepararla.",
   "Not enough of this asset is available to spend yet. Wait for pending transfers to settle, then try again.":
     "Todavía no hay suficiente cantidad de este activo disponible. Espera a que se liquiden las transferencias pendientes e inténtalo de nuevo.",
   "Not enough bitcoin to cover this amount and the network fee.":
@@ -781,7 +780,6 @@ export const es: Record<StaticKey, string> = {
   "Restore failed": "Error al restaurar",
   "Could not restore from the backup server. You can retry later in Settings → RGB → Backup.":
     "No se pudo restaurar desde el servidor de copias de seguridad. Puedes reintentarlo más tarde en Configuración → RGB → Copia de seguridad.",
-  "UTXOs created": "UTXOs creados",
   "Colorable UTXOs are ready.": "Los UTXOs coloreables están listos.",
   "Failed to connect. Please check your node URL and token.":
     "Error de conexión. Comprueba la URL de tu nodo y el token.",
@@ -1959,8 +1957,8 @@ export const es: Record<StaticKey, string> = {
   "to other chains": "a otras cadenas",
   "Your Bitcoin, Lightning, RGB, Liquid, Spark and Arkade accounts can hold real funds on mainnet.":
     "Tus cuentas de Bitcoin, Lightning, RGB, Liquid, Spark y Arkade pueden contener fondos reales en mainnet.",
-  "Bugs can lose money, and Bitcoin transactions cannot be reversed. Only load amounts you can afford to lose.":
-    "Los errores pueden hacer perder dinero y las transacciones de Bitcoin no se pueden revertir. Carga solo importes que puedas permitirte perder.",
+  "Bugs can lose money, and Bitcoin transactions cannot be reversed. Only load amounts you can afford to lose. Back up RGB too: the recovery phrase alone cannot restore its assets.":
+    "Los errores pueden hacer perder dinero y las transacciones de Bitcoin no se pueden revertir. Carga solo importes que puedas permitirte perder. Haz también una copia de seguridad de RGB: la frase de recuperación por sí sola no restaura sus activos.",
   Refunded: "Reembolsado",
   "From Account": "Desde la cuenta",
   "Route Method": "Método de ruta",
@@ -2073,22 +2071,9 @@ export const es: Record<StaticKey, string> = {
   "Waiting for broadcast": "Esperando la difusión",
   "Waiting for confirmations": "Esperando confirmaciones",
   "Waiting for the sender": "Esperando al remitente",
-  "Turn on RGB mainnet?": "¿Activar RGB en mainnet?",
-  "RGB on mainnet is a reckless mode. RGB assets live only in this wallet's own data: if it is lost and not backed up, the assets are gone, and the recovery phrase alone cannot bring them back. Bugs can lose real funds. You alone are responsible for the funds and their backups. During the beta we recommend holding at most 100 USDT per wallet, of the official USDT contract only. The wallet warns you above that, but it cannot stop a sender from paying more.":
-    "RGB en mainnet es un modo temerario (reckless). Los activos RGB solo existen en los datos de esta billetera: si se pierden sin copia de seguridad, los activos desaparecen y la frase de recuperación por sí sola no puede recuperarlos. Los errores pueden hacer perder fondos reales. Solo tú eres responsable de los fondos y sus copias de seguridad. Durante la beta recomendamos tener como máximo 100 USDT por billetera, solo del contrato USDT oficial. La billetera te avisa por encima de eso, pero no puede impedir que un remitente envíe más.",
-  "I accept the risks": "Acepto los riesgos",
-  "Mainnet · reckless mode": "Mainnet · modo temerario",
-  "You are solely responsible for these funds and their backups. RGB assets are lost with this wallet's data unless it is backed up: turn on the RGB backup.":
-    "Solo tú eres responsable de estos fondos y sus copias de seguridad. Los activos RGB se pierden con los datos de esta billetera si no hay copia de seguridad: activa la copia de seguridad de RGB.",
-  "We recommend at most 100 USDT per wallet during the beta. The wallet warns above that but cannot block a sender. Official USDT contract:":
-    "Durante la beta recomendamos como máximo 100 USDT por billetera. La billetera avisa por encima de eso, pero no puede bloquear a un remitente. Contrato USDT oficial:",
-  "This wallet holds more than the 100 USDT we recommend on mainnet during the beta. Consider moving the rest to another wallet.":
-    "Esta billetera tiene más de los 100 USDT que recomendamos en mainnet durante la beta. Considera mover el resto a otra billetera.",
   "Test network: its coins and assets have no value.":
     "Red de prueba: sus monedas y activos no tienen valor.",
   "Test USDT on this network:": "USDT de prueba en esta red:",
-  "This wallet already holds 100 USDT or more, the most we recommend on mainnet during the beta. You can still receive, at your own risk.":
-    "Esta billetera ya tiene 100 USDT o más, el máximo recomendado en mainnet durante la beta. Aún puedes recibir, bajo tu propio riesgo.",
   "Invoice for any RGB asset in one tap": "Factura para cualquier activo RGB con un toque",
   Stablecoins: "Stablecoins",
   "Dollars on Bitcoin": "Dólares en Bitcoin",

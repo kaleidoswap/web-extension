@@ -53,7 +53,8 @@ export function BetaNoticeDialog() {
             </DialogHeader>
             <InfoPanel tone="warning" icon="warning">
               Bugs can lose money, and Bitcoin transactions cannot be reversed. Only load amounts
-              you can afford to lose.
+              you can afford to lose. Back up RGB too: the recovery phrase alone cannot restore its
+              assets.
             </InfoPanel>
           </>
         ) : (

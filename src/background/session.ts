@@ -110,18 +110,34 @@ const UNLOCK_THROTTLE_MAX_DELAY_MS = 30_000;
 let unlockFailures = 0;
 let unlockLockedUntil = 0;
 
+// The write still in flight, and whether the last one failed: in both cases the
+// in-memory counters are newer than the stored ones.
+let unlockThrottleWrite: Promise<void> = Promise.resolve();
+let unlockThrottleUnsaved = false;
+
 function persistUnlockThrottle(): void {
-  void chrome.storage.local
-    .set({
-      [STORAGE_KEYS.UNLOCK_THROTTLE]: { failures: unlockFailures, lockedUntil: unlockLockedUntil },
-    })
-    .catch(() => {
+  const state = { failures: unlockFailures, lockedUntil: unlockLockedUntil };
+  unlockThrottleWrite = (async () => {
+    await chrome.storage.local.set({ [STORAGE_KEYS.UNLOCK_THROTTLE]: state });
+  })().then(
+    () => {
+      unlockThrottleUnsaved = false;
+    },
+    () => {
       /* best-effort: the in-memory copy still throttles this worker */
-    });
+      unlockThrottleUnsaved = true;
+    },
+  );
 }
 
-/** Reload the persisted throttle after a service-worker restart or UI update. */
+/**
+ * Reload the persisted throttle: after a service-worker restart, and to count
+ * the failures the popup recorded. Never replaces counters this worker has not
+ * saved yet, or a guess sent before the write lands would undo the backoff.
+ */
 export async function hydrateUnlockThrottle(): Promise<void> {
+  await unlockThrottleWrite;
+  if (unlockThrottleUnsaved) return;
   try {
     const stored = await chrome.storage.local.get(STORAGE_KEYS.UNLOCK_THROTTLE);
     const state = stored[STORAGE_KEYS.UNLOCK_THROTTLE] as
